@@ -1,4 +1,3 @@
-
 // State
 let currentSoftware = [];
 let currentMessages = [];
@@ -70,22 +69,37 @@ function getIconForFeature(featureText) {
 
 // Render Software Lists
 async function loadSoftware() {
-    if (!window.supabaseClient) return;
-    const { data, error } = await window.supabaseClient.from('software').select('*, screenshots(image_url)').order('created_at', { ascending: false });
-    
-    if (error) return console.error("Error loading software:", error);
-    
-    currentSoftware = data;
-    
-    const pcList = document.getElementById('pc-list');
-    const mobileList = document.getElementById('mobile-list');
-    
-    if(!pcList || !mobileList) return;
-    
-    pcList.innerHTML = '';
-    mobileList.innerHTML = '';
+    if (!window.firebaseDb) return;
     
     try {
+        const softSnapshot = await window.firebaseDb.collection('software').get();
+        const screenSnapshot = await window.firebaseDb.collection('screenshots').get();
+        
+        let screenshotsMap = {};
+        screenSnapshot.forEach(doc => {
+            const s = { id: doc.id, ...doc.data() };
+            if (!screenshotsMap[s.software_id]) {
+                screenshotsMap[s.software_id] = [];
+            }
+            screenshotsMap[s.software_id].push(s);
+        });
+
+        let data = [];
+        softSnapshot.forEach(doc => {
+            const app = { id: doc.id, ...doc.data() };
+            app.screenshots = screenshotsMap[app.id] || [];
+            data.push(app);
+        });
+
+        currentSoftware = data;
+        
+        const pcList = document.getElementById('pc-list');
+        const mobileList = document.getElementById('mobile-list');
+        
+        if(!pcList || !mobileList) return;
+        
+        pcList.innerHTML = '';
+        mobileList.innerHTML = '';
         
         data.sort((a, b) => {
             const parsedA = parseDescription(a.description);
@@ -123,16 +137,6 @@ async function loadSoftware() {
             } else {
                 featuresHTML = '<div style="color: var(--text-dim); font-size: 0.8rem;">No features listed</div>';
             }
-            
-            const liveToggleHtml = `
-                <div style="display: flex; align-items: center; justify-content: center; width: 100%; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 15px; margin-top: 15px; gap: 10px;">
-                    <label class="premium-toggle" style="margin: 0;">
-                        <input type="checkbox" onchange="toggleLiveStatus('${item.id}', this.checked)" ${parsed.is_live ? 'checked' : ''}>
-                        <span class="toggle-slider"></span>
-                    </label>
-                    <span style="font-size: 0.85rem; color: ${parsed.is_live ? '#4ade80' : 'var(--text-dim)'}; font-weight: 600;">${parsed.is_live ? 'LIVE' : 'HIDDEN'}</span>
-                </div>
-            `;
 
             if (item.type && item.type.toLowerCase() === 'pc') {
                 // PC Card Format
@@ -173,7 +177,7 @@ async function loadSoftware() {
                           
                           <div class="app-card-actions" style="flex-wrap: wrap; justify-content: center; margin-top: auto;">
                               ${parsed.coming_soon ? `<button class="btn-primary" onclick="showToast('App is Coming Soon!', 'success')"><i data-lucide="download"></i> Link</button>` : (parsed.download_link && parsed.download_link !== 'javascript:void(0)' ? `<a href="${parsed.download_link}" target="_blank" class="btn-primary"><i data-lucide="download"></i> Link</a>` : `<button class="btn-primary" style="pointer-events: none;"><i data-lucide="download"></i> Link</button>`)}
-                              <button class="toggle-gallery-btn" onclick="openAdminGallery('${item.id}', '${item.title.replace(/'/g, "\'")}')"><i data-lucide="image"></i> Gallery</button>
+                              <button class="toggle-gallery-btn" onclick="openAdminGallery('${item.id}', '${item.title.replace(/'/g, "\\'")}')"><i data-lucide="image"></i> Gallery</button>
                               <button class="btn-outline" style="border-color: var(--primary); color: var(--primary);" onclick="editApp('${item.id}')"><i data-lucide="edit"></i> Edit</button>
                               <button class="btn-outline" style="border-color: var(--danger); color: var(--danger);" onclick="deleteApp('${item.id}')"><i data-lucide="trash-2"></i> Delete</button>
                           </div>
@@ -209,7 +213,7 @@ async function loadSoftware() {
                           
                           <div class="app-card-actions" style="flex-wrap: wrap; justify-content: center; margin-top: auto;">
                               ${parsed.coming_soon ? `<button class="btn-primary" onclick="showToast('App is Coming Soon!', 'success')"><i data-lucide="download"></i> Download</button>` : (parsed.download_link && parsed.download_link !== 'javascript:void(0)' ? `<a href="${parsed.download_link}" target="_blank" class="btn-primary"><i data-lucide="download"></i> Download</a>` : `<button class="btn-primary" style="pointer-events: none;"><i data-lucide="download"></i> Download</button>`)}
-                              <button class="toggle-gallery-btn" onclick="openAdminGallery('${item.id}', '${item.title.replace(/'/g, "\'")}')"><i data-lucide="image"></i> View Screenshots</button>
+                              <button class="toggle-gallery-btn" onclick="openAdminGallery('${item.id}', '${item.title.replace(/'/g, "\\'")}')"><i data-lucide="image"></i> View Screenshots</button>
                               <button class="btn-outline" style="border-color: var(--primary); color: var(--primary);" onclick="editApp('${item.id}')"><i data-lucide="edit"></i> Edit</button>
                               <button class="btn-outline" style="border-color: var(--danger); color: var(--danger);" onclick="deleteApp('${item.id}')"><i data-lucide="trash-2"></i> Delete</button>
                           </div>
@@ -228,9 +232,8 @@ async function loadSoftware() {
         console.error("Render error in loadSoftware:", e);
     }
 
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
     
-    // Make sure newly rendered items become visible
     setTimeout(() => {
         document.querySelectorAll('.reveal:not(.active)').forEach(el => {
             el.classList.add('active');
@@ -254,7 +257,7 @@ function renderFeatures(type) {
             ${desc ? `<span style="font-size:0.85rem; color:var(--text-dim); margin-top:5px; line-height: 1.4;">${desc}</span>` : ''}
         </div>`;
     });
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
     if(type === 'mobile') updateLivePreview();
 }
 
@@ -293,7 +296,7 @@ function renderReqs(type) {
     formReqs.forEach((r, idx) => {
         list.innerHTML += `<div class="feature-tag" style="padding: 6px 12px; background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3); border-radius: 50px; font-size: 0.85rem; color: #93c5fd; display:flex; align-items:center; gap: 8px;">${r} <i data-lucide="x" onclick="removeReq(${idx}, '${type}')" style="cursor:pointer; width:14px; height:14px; color:var(--danger);"></i></div>`;
     });
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
 }
 
 function addReq(type) {
@@ -386,7 +389,7 @@ function renderScreenshots(type) {
         wrapper.appendChild(closeBtn);
         previewContainer.appendChild(wrapper);
     });
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
 }
 
 function updateLivePreview() {
@@ -446,7 +449,7 @@ function updateLivePreview() {
             </div>
         </div>
     `;
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
 }
 
 function openModal(type) {
@@ -499,13 +502,13 @@ function closeModal() {
     const pcModal = document.getElementById('pc-app-modal');
     const mobileModal = document.getElementById('mobile-app-modal');
     
-    if(pcModal.style.display !== 'none') {
+    if(pcModal && pcModal.style.display !== 'none') {
         pcModal.style.opacity = '0';
         pcModal.style.pointerEvents = 'none';
         setTimeout(() => { pcModal.style.display = 'none'; }, 400);
     }
     
-    if(mobileModal.style.display !== 'none') {
+    if(mobileModal && mobileModal.style.display !== 'none') {
         mobileModal.style.opacity = '0';
         mobileModal.style.pointerEvents = 'none';
         setTimeout(() => { mobileModal.style.display = 'none'; }, 400);
@@ -513,7 +516,7 @@ function closeModal() {
 }
 
 async function editApp(id) {
-    if (!window.supabaseClient) return;
+    if (!window.firebaseDb) return;
     const app = currentSoftware.find(s => s.id === id);
     if (!app) return;
     
@@ -536,7 +539,6 @@ async function editApp(id) {
             document.getElementById('pc-included-app-title').value = parsed.included_app.title || '';
             document.getElementById('pc-included-app-desc').value = parsed.included_app.desc || '';
             document.getElementById('pc-included-app-features').value = parsed.included_app.features ? parsed.included_app.features.join(', ') : '';
-            // Don't pre-fill file input, just reset UI text
             document.getElementById('pc-included-app-logo').value = '';
             document.getElementById('pc-included-app-logo-name').textContent = 'No file chosen';
         } else {
@@ -574,12 +576,11 @@ async function editApp(id) {
     }
 
     formScreenshots = [];
-    const { data: screens } = await window.supabaseClient.from('screenshots').select('*').eq('software_id', id);
-    if(screens && screens.length > 0) {
-        screens.forEach(s => {
-            formScreenshots.push({ url: s.image_url, existing: true });
-        });
-    }
+    const screenSnapshot = await window.firebaseDb.collection('screenshots').where('software_id', '==', id).get();
+    screenSnapshot.forEach(doc => {
+        const s = doc.data();
+        formScreenshots.push({ url: s.image_url, existing: true });
+    });
     renderScreenshots(type);
 
     const modal = document.getElementById(type + '-app-modal');
@@ -592,7 +593,7 @@ async function editApp(id) {
     if(type === 'mobile') updateLivePreview();
 }
 
-window.window.appToDelete = null;
+window.appToDelete = null;
 
 window.deleteApp = function(id) {
     window.appToDelete = id;
@@ -625,20 +626,26 @@ window.closeDeleteConfirm = function() {
     }
 }
 
-window.executeDeleteAction = function(id = null) {
+window.executeDeleteAction = async function(id = null) {
     const targetId = id || window.appToDelete;
     if(!targetId) return;
     
     closeDeleteConfirm();
     
-    window.supabaseClient.from('software').delete().eq('id', targetId).then(({error}) => {
-        if(error) {
-            showToast("Error deleting: " + error.message, 'error');
-        } else {
-            showToast("Application deleted successfully", "success");
-            loadSoftware();
+    try {
+        await window.firebaseDb.collection('software').doc(targetId).delete();
+        
+        // Delete related screenshots
+        const screenSnapshot = await window.firebaseDb.collection('screenshots').where('software_id', '==', targetId).get();
+        for (let sDoc of screenSnapshot.docs) {
+            await sDoc.ref.delete();
         }
-    });
+        
+        showToast("Application deleted successfully", "success");
+        loadSoftware();
+    } catch (error) {
+        showToast("Error deleting: " + error.message, 'error');
+    }
 }
 
 // Ensure toggleLiveStatus uses correct parsing
@@ -650,27 +657,26 @@ async function toggleLiveStatus(id, isLive) {
     parsed.is_live = isLive;
     
     const newDesc = JSON.stringify(parsed);
-    const { error } = await window.supabaseClient.from('software').update({ description: newDesc }).eq('id', id);
     
-    if(error) {
-        showToast("Error updating live status: " + error.message, 'error');
-        // Revert UI toggle
-        loadSoftware();
-    } else {
+    try {
+        await window.firebaseDb.collection('software').doc(id).update({ description: newDesc });
         showToast(isLive ? "App is now LIVE" : "App is now HIDDEN", "success");
+        loadSoftware();
+    } catch(error) {
+        showToast("Error updating live status: " + error.message, 'error');
         loadSoftware();
     }
 }
 
 async function saveApp(type) {
-    if (!window.supabaseClient) return;
+    if (!window.firebaseDb) return;
     
     const title = document.getElementById(type + '-app-title').value;
     if(!title) return showToast("Title is required!", 'error');
 
     const btn = document.getElementById(type + '-save-btn');
     btn.innerHTML = '<i data-lucide="loader" class="spin"></i> Saving...';
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
     btn.disabled = true;
 
     const id = document.getElementById(type + '-app-id').value;
@@ -692,7 +698,6 @@ async function saveApp(type) {
                 desc: document.getElementById('pc-included-app-desc').value,
                 features: document.getElementById('pc-included-app-features').value.split(',').map(s => s.trim()).filter(s => s)
             };
-            // Keep existing logo url if not updated during this save.
             if(id) {
                 const existingApp = currentSoftware.find(s => s.id === id);
                 if (existingApp) {
@@ -734,110 +739,104 @@ async function saveApp(type) {
         type: type,
         version: "1.0",
         short_description: "",
-        description: descriptionJson
+        description: descriptionJson,
+        updated_at: new Date().toISOString()
     };
 
     let savedSoftwareId = id;
 
-    if (id) {
-        const { error } = await window.supabaseClient.from('software').update(payload).eq('id', id);
-        if (error) {
-            btn.innerHTML = '<i data-lucide="save"></i> Save Application';
-            btn.disabled = false;
-            return showToast("Error updating: " + error.message, 'error');
-        }
-    } else {
-        const { data, error } = await window.supabaseClient.from('software').insert([payload]).select();
-        if (error) {
-            btn.innerHTML = '<i data-lucide="save"></i> Save Application';
-            btn.disabled = false;
-            return showToast("Error saving: " + error.message, 'error');
-        }
-        if(data && data.length > 0) savedSoftwareId = data[0].id;
-    }
-
-    // Handle Logo Upload for the App itself
-    const logoFile = document.getElementById(type + '-app-image').files[0];
-    if (logoFile && savedSoftwareId) {
-        const fileExt = logoFile.name.split('.').pop();
-        const fileName = `${savedSoftwareId}-logo-${Math.random()}.${fileExt}`;
-        
-        const { error: uploadError } = await window.supabaseClient.storage.from('assets').upload(fileName, logoFile);
-        if (!uploadError) {
-            const { data: publicUrlData } = window.supabaseClient.storage.from('assets').getPublicUrl(fileName);
-            await window.supabaseClient.from('software').update({ image_url: publicUrlData.publicUrl }).eq('id', savedSoftwareId);
+    try {
+        if (id) {
+            await window.firebaseDb.collection('software').doc(id).set(payload, { merge: true });
         } else {
-            console.error("Logo upload error:", uploadError);
+            payload.created_at = new Date().toISOString();
+            const docRef = await window.firebaseDb.collection('software').add(payload);
+            savedSoftwareId = docRef.id;
         }
-    }
-    
-    // Handle Bonus App Logo Upload if type is PC
-    if (type === 'pc' && includedApp) {
-        const bonusLogoFile = document.getElementById('pc-included-app-logo').files[0];
-        if (bonusLogoFile && savedSoftwareId) {
-            const bFileExt = bonusLogoFile.name.split('.').pop();
-            const bFileName = `${savedSoftwareId}-bonus-logo-${Math.random()}.${bFileExt}`;
-            const { error: bUploadError } = await window.supabaseClient.storage.from('assets').upload(bFileName, bonusLogoFile);
-            if (!bUploadError) {
-                const { data: bPublicUrlData } = window.supabaseClient.storage.from('assets').getPublicUrl(bFileName);
-                includedApp.logo_url = bPublicUrlData.publicUrl;
-                
-                // Re-save the JSON with the new logo URL
-                const updatedDescriptionJson = JSON.stringify({
-                    description: descText,
-                    features: formFeatures,
-                    system_requirements: formReqs,
-                    features_subtitle: featuresSubtitle,
-                    special_note: specialNote,
-                    included_app: includedApp,
-                    download_link: link,
-                    category: category,
-                    coming_soon: isComingSoon,
-                    order_index: orderIndex,
-                    is_live: isLiveState
-                });
-                await window.supabaseClient.from('software').update({ description: updatedDescriptionJson }).eq('id', savedSoftwareId);
-            } else {
-                console.error("Bonus Logo upload error:", bUploadError);
+
+        // Handle Logo Upload via ImgBB
+        const logoFile = document.getElementById(type + '-app-image').files[0];
+        if (logoFile && savedSoftwareId) {
+            try {
+                const uploadedLogoUrl = await window.uploadToImgBB(logoFile);
+                await window.firebaseDb.collection('software').doc(savedSoftwareId).update({ image_url: uploadedLogoUrl });
+            } catch (uploadError) {
+                console.error("Logo upload error:", uploadError);
+                showToast("Logo upload failed: " + uploadError.message, 'error');
             }
         }
-    }
-
-    // Handle Screenshots Upload
-    if (savedSoftwareId) {
-        await window.supabaseClient.from('screenshots').delete().eq('software_id', savedSoftwareId);
         
-        for(let i=0; i<formScreenshots.length; i++) {
-            const sItem = formScreenshots[i];
-            
-            if (sItem.file) {
-                const sExt = sItem.file.name.split('.').pop();
-                const sName = `${savedSoftwareId}-screen-${i}-${Math.random()}.${sExt}`;
-                const { error: sUploadError } = await window.supabaseClient.storage.from('assets').upload(sName, sItem.file);
-                
-                if(!sUploadError) {
-                    const { data: sPublicUrlData } = window.supabaseClient.storage.from('assets').getPublicUrl(sName);
-                    await window.supabaseClient.from('screenshots').insert([{
-                        software_id: savedSoftwareId,
-                        image_url: sPublicUrlData.publicUrl
-                    }]);
-                } else {
-                    console.error("Screenshot upload error:", sUploadError);
+        // Handle Bonus App Logo Upload if type is PC via ImgBB
+        if (type === 'pc' && includedApp) {
+            const bonusLogoFile = document.getElementById('pc-included-app-logo').files[0];
+            if (bonusLogoFile && savedSoftwareId) {
+                try {
+                    const uploadedBonusUrl = await window.uploadToImgBB(bonusLogoFile);
+                    includedApp.logo_url = uploadedBonusUrl;
+                    
+                    const updatedDescriptionJson = JSON.stringify({
+                        description: descText,
+                        features: formFeatures,
+                        system_requirements: formReqs,
+                        features_subtitle: featuresSubtitle,
+                        special_note: specialNote,
+                        included_app: includedApp,
+                        download_link: link,
+                        category: category,
+                        coming_soon: isComingSoon,
+                        order_index: orderIndex,
+                        is_live: isLiveState
+                    });
+                    await window.firebaseDb.collection('software').doc(savedSoftwareId).update({ description: updatedDescriptionJson });
+                } catch (bUploadError) {
+                    console.error("Bonus Logo upload error:", bUploadError);
                 }
-            } else if (sItem.url && sItem.existing) {
-                await window.supabaseClient.from('screenshots').insert([{
-                    software_id: savedSoftwareId,
-                    image_url: sItem.url
-                }]);
             }
         }
-    }
 
-    closeModal();
-    loadSoftware();
-    btn.innerHTML = '<i data-lucide="save"></i> Save Application';
-    btn.disabled = false;
-    showToast("Application saved successfully!", "success");
+        // Handle Screenshots Upload
+        if (savedSoftwareId) {
+            // Remove existing screenshots for this software ID
+            const oldScreens = await window.firebaseDb.collection('screenshots').where('software_id', '==', savedSoftwareId).get();
+            for (let sDoc of oldScreens.docs) {
+                await sDoc.ref.delete();
+            }
+            
+            for(let i=0; i<formScreenshots.length; i++) {
+                const sItem = formScreenshots[i];
+                
+                if (sItem.file) {
+                    try {
+                        const sUrl = await window.uploadToImgBB(sItem.file);
+                        await window.firebaseDb.collection('screenshots').add({
+                            software_id: savedSoftwareId,
+                            image_url: sUrl,
+                            created_at: new Date().toISOString()
+                        });
+                    } catch (sUploadError) {
+                        console.error("Screenshot upload error:", sUploadError);
+                    }
+                } else if (sItem.url && sItem.existing) {
+                    await window.firebaseDb.collection('screenshots').add({
+                        software_id: savedSoftwareId,
+                        image_url: sItem.url,
+                        created_at: new Date().toISOString()
+                    });
+                }
+            }
+        }
+
+        closeModal();
+        loadSoftware();
+        btn.innerHTML = '<i data-lucide="save"></i> Save Application';
+        btn.disabled = false;
+        showToast("Application saved successfully!", "success");
+
+    } catch (error) {
+        btn.innerHTML = '<i data-lucide="save"></i> Save Application';
+        btn.disabled = false;
+        showToast("Error saving application: " + error.message, 'error');
+    }
 }
 
 function showToast(message, type = 'error') {
@@ -851,7 +850,7 @@ function showToast(message, type = 'error') {
     toast.innerHTML = `<i data-lucide="${icon}"></i> <span>${message}</span>`;
     
     container.appendChild(toast);
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
     
     requestAnimationFrame(() => {
         toast.classList.add('show');
@@ -863,7 +862,7 @@ function showToast(message, type = 'error') {
     }, 4000);
 }
 
-// Basic gallery modal logic is assumed identical to before
+// Admin Gallery Modal Logic
 function openAdminGallery(id, title) {
     const app = currentSoftware.find(s => s.id === id);
     if (!app) return;
@@ -900,46 +899,57 @@ function closeAdminGallery() {
 }
 
 async function loadMessages() {
-    if (!window.supabaseClient) return;
-    const { data, error } = await window.supabaseClient.from('messages').select('*').order('created_at', { ascending: false });
-    if (error) return console.error(error);
+    if (!window.firebaseDb) return;
     
-    // Use localStorage for read tracking since the DB schema wasn't updated
-    const readMessages = JSON.parse(localStorage.getItem('read_messages') || '[]');
-    
-    currentMessages = data;
-    const list = document.getElementById('messages-list');
-    list.innerHTML = '';
-    
-    data.forEach(msg => {
-        const isRead = readMessages.includes(msg.id);
-        msg.is_read = isRead;
+    try {
+        const msgSnapshot = await window.firebaseDb.collection('messages').get();
+        let data = [];
+        msgSnapshot.forEach(doc => {
+            data.push({ id: doc.id, ...doc.data() });
+        });
+
+        // Sort messages by created_at descending
+        data.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
         
-        const date = new Date(msg.created_at).toLocaleDateString();
-        const unreadDot = isRead ? '' : '<div style="width: 8px; height: 8px; background: #ef4444; border-radius: 50%; display: inline-block; margin-right: 8px; box-shadow: 0 0 8px rgba(239,68,68,0.5);" title="Unread"></div>';
-        const rowStyle = isRead ? '' : 'background: rgba(255,255,255,0.03);';
-        list.innerHTML += `
-            <tr style="${rowStyle}">
-                <td style="padding: 15px; white-space: nowrap;">${date}</td>
-                <td style="padding: 15px; font-weight: ${isRead ? 'normal' : '600'};">${unreadDot}${msg.name}</td>
-                <td style="padding: 15px;">${msg.email}</td>
-                <td style="padding: 15px; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ${isRead ? 'var(--text-dim)' : 'white'};">${msg.message}</td>
-                <td style="padding: 15px;">
-                    <div style="display: flex; gap: 8px;">
-                        <button class="btn-primary" style="padding: 5px 10px;" onclick="viewMessage('${msg.id}')">View</button>
-                        <button class="btn-primary" style="background: transparent; border: 1px solid var(--danger); color: var(--danger); padding: 5px 10px;" onclick="deleteMessage('${msg.id}')">Delete</button>
-                    </div>
-                </td>
-            </tr>
-        `;
-    });
+        const readMessages = JSON.parse(localStorage.getItem('read_messages') || '[]');
+        currentMessages = data;
+        
+        const list = document.getElementById('messages-list');
+        if (!list) return;
+        list.innerHTML = '';
+        
+        data.forEach(msg => {
+            const isRead = readMessages.includes(msg.id);
+            msg.is_read = isRead;
+            
+            const date = msg.created_at ? new Date(msg.created_at).toLocaleDateString() : 'Recent';
+            const unreadDot = isRead ? '' : '<div style="width: 8px; height: 8px; background: #ef4444; border-radius: 50%; display: inline-block; margin-right: 8px; box-shadow: 0 0 8px rgba(239,68,68,0.5);" title="Unread"></div>';
+            const rowStyle = isRead ? '' : 'background: rgba(255,255,255,0.03);';
+            list.innerHTML += `
+                <tr style="${rowStyle}">
+                    <td style="padding: 15px; white-space: nowrap;">${date}</td>
+                    <td style="padding: 15px; font-weight: ${isRead ? 'normal' : '600'};">${unreadDot}${msg.name || 'Anonymous'}</td>
+                    <td style="padding: 15px;">${msg.email || '-'}</td>
+                    <td style="padding: 15px; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ${isRead ? 'var(--text-dim)' : 'white'};">${msg.message || ''}</td>
+                    <td style="padding: 15px;">
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn-primary" style="padding: 5px 10px;" onclick="viewMessage('${msg.id}')">View</button>
+                            <button class="btn-primary" style="background: transparent; border: 1px solid var(--danger); color: var(--danger); padding: 5px 10px;" onclick="deleteMessage('${msg.id}')">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+    } catch (error) {
+        console.error("Error loading messages:", error);
+    }
 }
 
 window.viewMessage = async function(id) {
     const msg = currentMessages.find(m => m.id === id);
     if (!msg) return;
     
-    document.getElementById('view-message-date').textContent = new Date(msg.created_at).toLocaleString();
+    document.getElementById('view-message-date').textContent = msg.created_at ? new Date(msg.created_at).toLocaleString() : 'Recent';
     document.getElementById('view-message-name').textContent = msg.name;
     document.getElementById('view-message-email').textContent = msg.email;
     document.getElementById('view-message-content').textContent = msg.message;
@@ -976,37 +986,41 @@ window.closeViewMessage = function() {
     }
 }
 
-
 async function deleteMessage(id) {
-    if (!window.supabaseClient) return;
+    if (!window.firebaseDb) return;
     if(!confirm('Delete this message?')) return;
-    await window.supabaseClient.from('messages').delete().eq('id', id);
-    loadMessages();
+    
+    try {
+        await window.firebaseDb.collection('messages').doc(id).delete();
+        showToast("Message deleted", "success");
+        loadMessages();
+    } catch (error) {
+        showToast("Error deleting message: " + error.message, "error");
+    }
 }
-
-// Initial Load
-loadSoftware();
-loadMessages();
 
 function switchTab(tab) {
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-    document.getElementById('nav-' + tab).classList.add('active');
+    const targetNav = document.getElementById('nav-' + tab);
+    if (targetNav) targetNav.classList.add('active');
     
     const tabs = ['pc', 'mobile', 'messages'];
     tabs.forEach(t => {
         const el = document.getElementById('tab-' + t);
-        if (t === tab) {
-            el.style.display = 'block';
-            el.animate([
-                { opacity: 0, transform: 'translateY(15px)' },
-                { opacity: 1, transform: 'translateY(0)' }
-            ], {
-                duration: 400,
-                easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                fill: 'forwards'
-            });
-        } else {
-            el.style.display = 'none';
+        if (el) {
+            if (t === tab) {
+                el.style.display = 'block';
+                el.animate([
+                    { opacity: 0, transform: 'translateY(15px)' },
+                    { opacity: 1, transform: 'translateY(0)' }
+                ], {
+                    duration: 400,
+                    easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+                    fill: 'forwards'
+                });
+            } else {
+                el.style.display = 'none';
+            }
         }
     });
 }
@@ -1043,11 +1057,35 @@ window.closeLogoutConfirm = function() {
 window.executeLogoutAction = async function() {
     closeLogoutConfirm();
     try {
-        await window.supabaseClient.auth.signOut();
+        if (window.firebaseAuth) {
+            await window.firebaseAuth.signOut();
+        }
         window.location.href = '../index.html';
     } catch(err) {
         console.error(err);
         showToast("Error logging out", "error");
         window.location.href = '../index.html';
     }
+}
+
+// Initial lucide icons rendering
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.lucide) lucide.createIcons();
+});
+if (window.lucide) lucide.createIcons();
+
+// Authentication check & initial load
+if (window.firebaseAuth) {
+    window.firebaseAuth.onAuthStateChanged((user) => {
+        if (!user) {
+            window.location.href = 'index.html';
+        } else {
+            loadSoftware();
+            loadMessages();
+        }
+    });
+} else {
+    // Fallback load
+    loadSoftware();
+    loadMessages();
 }

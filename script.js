@@ -236,7 +236,7 @@ function showComingSoon(event) {
     }, 3000);
 }
 
-// --- Supabase Dynamic Catalog Logic ---
+// --- Firebase Dynamic Catalog Logic ---
 document.addEventListener('DOMContentLoaded', async () => {
     const isPcPage = window.location.pathname.includes('pc');
     const isMobilePage = window.location.pathname.includes('mobile');
@@ -253,19 +253,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     let screenshots = [];
 
     try {
-        if (!window.supabaseClient) throw new Error("Supabase Client not initialized");
+        if (!window.firebaseDb) throw new Error("Firebase Firestore not initialized");
 
-        // Fetch Software
-        const resSoft = await window.supabaseClient
-            .from('software')
-            .select('*')
-            .ilike('type', `%${typeFilter}%`)
-            .order('created_at', { ascending: false });
+        // Fetch Software from Firestore
+        const softSnapshot = await window.firebaseDb.collection('software').get();
+        let rawSoftware = [];
+        softSnapshot.forEach(doc => {
+            rawSoftware.push({ id: doc.id, ...doc.data() });
+        });
 
-        if(resSoft.error) throw resSoft.error;
+        // Filter by type ('pc' or 'mobile')
+        software = rawSoftware.filter(app => {
+            const appType = (app.type || '').toLowerCase();
+            return appType.includes(typeFilter);
+        });
         
         // Filter out apps that are explicitly hidden (is_live === false)
-        software = resSoft.data.filter(app => {
+        software = software.filter(app => {
             try {
                 const parsed = typeof app.description === 'string' ? JSON.parse(app.description) : (app.description || {});
                 return parsed.is_live !== false;
@@ -279,18 +283,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             let orderA = 0, orderB = 0;
             try { orderA = JSON.parse(a.description).order_index; } catch(e){}
             try { orderB = JSON.parse(b.description).order_index; } catch(e){}
-            if (!orderA) orderA = 9999;
-            if (!orderB) orderB = 9999;
+            if (orderA === undefined || orderA === null) orderA = 9999;
+            if (orderB === undefined || orderB === null) orderB = 9999;
             if (orderA !== orderB) return orderA - orderB;
-            return new Date(b.created_at) - new Date(a.created_at);
+            return new Date(b.created_at || 0) - new Date(a.created_at || 0);
         });
 
-        // Fetch Screenshots mapping
-        const resScreen = await window.supabaseClient.from('screenshots').select('*');
-        if(!resScreen.error) screenshots = resScreen.data;
+        // Fetch Screenshots mapping from Firestore
+        const screenSnapshot = await window.firebaseDb.collection('screenshots').get();
+        screenSnapshot.forEach(doc => {
+            screenshots.push({ id: doc.id, ...doc.data() });
+        });
 
     } catch (err) {
-        console.error('Error fetching software:', err);
+        console.error('Error fetching software from Firebase:', err);
     }
 
     if(spinner) spinner.style.display = 'none';
@@ -499,18 +505,23 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.textContent = 'Sending...';
             btn.disabled = true;
 
-            const { error } = await window.supabaseClient.from('messages').insert([
-                { name, email, message }
-            ]);
+            try {
+                if (!window.firebaseDb) throw new Error("Firebase Firestore not initialized");
 
-            if (error) {
-                console.error(error);
-                status.style.color = 'var(--danger)';
-                status.textContent = 'Failed to send message. Please try again.';
-            } else {
+                await window.firebaseDb.collection('messages').add({
+                    name: name,
+                    email: email,
+                    message: message,
+                    created_at: new Date().toISOString()
+                });
+
                 status.style.color = '#10b981';
                 status.textContent = 'Message sent successfully! We will get back to you soon.';
                 contactForm.reset();
+            } catch (error) {
+                console.error("Error sending message:", error);
+                status.style.color = 'var(--danger)';
+                status.textContent = 'Failed to send message. Please try again.';
             }
             
             status.style.display = 'block';

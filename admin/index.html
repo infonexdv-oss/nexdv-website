@@ -6,8 +6,10 @@
     <title>NexDV Admin Login</title>
     <link rel="stylesheet" href="../index.css">
     <link rel="stylesheet" href="admin.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="../supabase-config.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="../firebase-config.js"></script>
     <link rel="icon" href="https://i.ibb.co/qLVD2YWg/d7bf73944e81.png" type="image/png">
 </head>
 <body>
@@ -56,8 +58,8 @@
             const errorMsg = document.getElementById('error-msg');
             const loginBtn = document.querySelector('button[type="submit"]');
             
-            if (!window.supabaseClient) {
-                errorMsg.textContent = "Supabase not loaded. Check connection.";
+            if (!window.firebaseAuth) {
+                errorMsg.textContent = "Firebase Authentication not initialized. Check connection.";
                 errorMsg.style.display = 'block';
                 return;
             }
@@ -69,32 +71,27 @@
             loginBtn.style.opacity = '0.8';
             lucide.createIcons();
 
-            const { data, error } = await window.supabaseClient.auth.signInWithPassword({
-                email: email,
-                password: password,
-            });
-
-            if (error) {
-                errorMsg.textContent = error.message;
-                errorMsg.style.display = 'block';
-                // Restore button
-                loginBtn.innerHTML = originalBtnText;
-                loginBtn.style.pointerEvents = 'auto';
-                loginBtn.style.opacity = '1';
-            } else {
+            try {
+                await window.firebaseAuth.signInWithEmailAndPassword(email, password);
                 loginBtn.innerHTML = '<i data-lucide="check-circle" style="width: 18px; height: 18px; margin-right: 8px; vertical-align: middle;"></i> <span style="vertical-align: middle;">Success</span>';
-                loginBtn.style.background = '#10b981'; // Success color
+                loginBtn.style.background = '#10b981';
                 lucide.createIcons();
                 setTimeout(() => {
                     window.location.href = 'dashboard.html';
-                }, 600);
+                }, 500);
+            } catch (error) {
+                errorMsg.textContent = error.message;
+                errorMsg.style.display = 'block';
+                loginBtn.innerHTML = originalBtnText;
+                loginBtn.style.pointerEvents = 'auto';
+                loginBtn.style.opacity = '1';
             }
         });
 
         // Check if already logged in
-        if (window.supabaseClient) {
-            window.supabaseClient.auth.getSession().then(({ data: { session } }) => {
-                if (session) {
+        if (window.firebaseAuth) {
+            window.firebaseAuth.onAuthStateChanged((user) => {
+                if (user) {
                     window.location.href = 'dashboard.html';
                 }
             });

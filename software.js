@@ -13,24 +13,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try {
-        if (!window.supabaseClient) throw new Error("Supabase Client not initialized");
+        if (!window.firebaseDb) throw new Error("Firebase Firestore not initialized");
 
-        // Fetch Software
-        const { data: app, error } = await window.supabaseClient
-            .from('software')
-            .select('*')
-            .eq('id', swId)
-            .single();
-
-        if (error || !app) {
-            throw error || new Error("App not found");
+        // Fetch Software Document
+        const appDoc = await window.firebaseDb.collection('software').doc(swId).get();
+        if (!appDoc.exists) {
+            throw new Error("App not found");
         }
+        const app = { id: appDoc.id, ...appDoc.data() };
 
         // Fetch Screenshots
-        const { data: screens, error: screenErr } = await window.supabaseClient
-            .from('screenshots')
-            .select('*')
-            .eq('software_id', swId);
+        const screenSnapshot = await window.firebaseDb.collection('screenshots').where('software_id', '==', swId).get();
+        let screens = [];
+        screenSnapshot.forEach(doc => {
+            screens.push({ id: doc.id, ...doc.data() });
+        });
 
         let parsed = { description: app.description || "", features: [], special_note: "", download_link: "", category: "General", coming_soon: false };
         try {
@@ -40,7 +37,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         } catch(e) {}
 
-        const screenshots = screenErr ? [] : screens;
+        const screenshots = screens;
         const mainImgUrl = app.image_url || (screenshots.length > 0 ? screenshots[0].image_url : 'https://i.ibb.co/qLVD2YWg/d7bf73944e81.png');
 
         // Populate Hero
