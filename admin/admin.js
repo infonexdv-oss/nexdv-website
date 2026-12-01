@@ -259,36 +259,89 @@ function initPricingBuilder(type, paymentRequired, paymentInstructions, plans) {
                 </div>
             </div>
 
-            <div id="${type}-plan-editor-box" style="display: none; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(99, 102, 241, 0.45); border-radius: 14px; padding: 16px; margin-bottom: 16px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <span id="${type}-plan-editor-heading" style="font-weight: 700; color: #a5b4fc; font-size: 0.92rem;">Add Pricing Package</span>
-                    <button type="button" onclick="closePricingPlanEditor('${type}')" style="background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 1.2rem;">&times;</button>
+            <div id="${type}-plan-editor-box" style="display: none; background: rgba(7, 10, 18, 0.72); border: 1px solid rgba(99, 102, 241, 0.45); border-radius: 16px; padding: 20px; margin-bottom: 18px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
+                    <span id="${type}-plan-editor-heading" style="font-weight: 700; color: #a5b4fc; font-size: 0.98rem;">Add Pricing Package</span>
+                    <button type="button" onclick="closePricingPlanEditor('${type}')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; width: 30px; height: 30px; color: var(--text-dim); cursor: pointer; font-size: 1.15rem; display: flex; align-items: center; justify-content: center;">&times;</button>
                 </div>
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px;">
-                    <input type="text" id="${type}-plan-badge" class="premium-input" placeholder="Badge (e.g. STARTER)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-name" class="premium-input" placeholder="Plan Name (e.g. Starter Business)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-subtitle" class="premium-input" placeholder="Subtitle (e.g. Single counter)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-monthly" class="premium-input" placeholder="Monthly Fee (e.g. Rs. 2,500)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-yearly" class="premium-input" placeholder="Yearly Fee (e.g. Rs. 25,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-lifetime" class="premium-input" placeholder="Lifetime Fee (e.g. Rs. 65,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-software-fee" class="premium-input" placeholder="1st-Time Software Fee (Optional, e.g. Rs. 15,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-limits" class="premium-input" placeholder="Limits (e.g. 3 Terminals • 10 Staff)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-lease" class="premium-input" placeholder="Offline Lease (e.g. 30 Days)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-paylink" class="premium-input" placeholder="Direct Payment URL (Optional)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
-                    <input type="text" id="${type}-plan-download-url" class="premium-input" placeholder="Package Download URL (Optional — unlocks only this plan)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important; grid-column: 1 / -1;">
+
+                <!-- 1. Package Identity -->
+                <div style="margin-bottom: 14px;">
+                    <div style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.7px; color: #93c5fd; text-transform: uppercase; margin-bottom: 8px;">1. Package Info</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px;">
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px;">Badge Label</label>
+                            <input type="text" id="${type}-plan-badge" class="premium-input" placeholder="e.g. STARTER" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px;">Plan Name *</label>
+                            <input type="text" id="${type}-plan-name" class="premium-input" placeholder="e.g. Starter Business" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px;">Subtitle</label>
+                            <input type="text" id="${type}-plan-subtitle" class="premium-input" placeholder="e.g. Single counter" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                    </div>
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                    <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center;">
-                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #34d399; font-weight: 600; cursor: pointer;">
+
+                <!-- 2. Pricing & Software Fee -->
+                <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px; margin-bottom: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                        <span style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.7px; color: #fde68a; text-transform: uppercase;">2. Pricing &amp; Software Fee</span>
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #34d399; font-weight: 600; cursor: pointer;">
                             <input type="checkbox" id="${type}-plan-software-fee-only" onchange="onSoftwareFeeOnlyToggle('${type}', this.checked)"> Software Fee Only (No Monthly / Yearly Fee)
                         </label>
-                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
-                            <input type="checkbox" id="${type}-plan-highlighted"> Highlight as Recommended Plan
-                        </label>
                     </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: 12px;">
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #fde68a; font-weight: 600; margin-bottom: 5px;">1st-Time Software Fee</label>
+                            <input type="text" id="${type}-plan-software-fee" class="premium-input" placeholder="Optional (e.g. Rs. 15,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #6ee7b7; font-weight: 600; margin-bottom: 5px;">Monthly Fee</label>
+                            <input type="text" id="${type}-plan-monthly" class="premium-input" placeholder="e.g. Rs. 2,500 or N/A" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #7dd3fc; font-weight: 600; margin-bottom: 5px;">Yearly Fee</label>
+                            <input type="text" id="${type}-plan-yearly" class="premium-input" placeholder="e.g. Rs. 25,000 or N/A" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #d8b4fe; font-weight: 600; margin-bottom: 5px;">Lifetime Fee</label>
+                            <input type="text" id="${type}-plan-lifetime" class="premium-input" placeholder="e.g. Rs. 65,000 or N/A" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Limits, Lease & Download Link -->
+                <div style="margin-bottom: 16px;">
+                    <div style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.7px; color: #93c5fd; text-transform: uppercase; margin-bottom: 8px;">3. Limits, Lease &amp; Links</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px;">
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px;">Plan Limits / Terminals</label>
+                            <input type="text" id="${type}-plan-limits" class="premium-input" placeholder="e.g. 3 Terminals • 10 Staff" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px;">Offline Security Lease</label>
+                            <input type="text" id="${type}-plan-lease" class="premium-input" placeholder="e.g. 30 Days" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px;">Direct Payment URL (Optional)</label>
+                            <input type="text" id="${type}-plan-paylink" class="premium-input" placeholder="https://..." style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #93c5fd; font-weight: 600; margin-bottom: 5px;">Package Download URL (Unlocks Only This Plan)</label>
+                            <input type="text" id="${type}-plan-download-url" class="premium-input" placeholder="Optional — falls back to main download link" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px;">
+                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
+                        <input type="checkbox" id="${type}-plan-highlighted"> Highlight as Recommended Plan
+                    </label>
                     <div style="display: flex; gap: 8px;">
                         <button type="button" onclick="closePricingPlanEditor('${type}')" class="btn-outline" style="padding: 8px 14px; font-size: 0.82rem; border-color: rgba(255,255,255,0.2); color: var(--text-dim);">Cancel</button>
-                        <button type="button" onclick="savePricingPlanItem('${type}')" class="btn-primary" style="width: auto; padding: 8px 16px; font-size: 0.82rem;">Save Package</button>
+                        <button type="button" onclick="savePricingPlanItem('${type}')" class="btn-primary" style="width: auto; padding: 8px 18px; font-size: 0.82rem;">Save Package</button>
                     </div>
                 </div>
             </div>
@@ -2501,10 +2554,19 @@ window.renderOrdersList = function () {
                             <span>Open Payment Receipt</span>
                         </a>
                     ` : ''}
-                    <div style="flex: 1; min-width: 240px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px;">
-                        <input type="text" id="ord-key-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="License Key (Optional)" value="${escAttr(order.license_key || '')}">
-                        <input type="text" id="ord-note-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Admin Note / Reason for Customer" value="${escAttr(order.admin_note || '')}">
-                        <input type="text" id="ord-dl-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important; grid-column: 1 / -1;" placeholder="Package Download URL (Optional — unlocks only for this package)" value="${escAttr(matchedSwPkgDl)}">
+                    <div style="flex: 1; min-width: 240px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 0.72rem; color: var(--text-dim); margin-bottom: 4px;">License Key (Optional)</label>
+                            <input type="text" id="ord-key-${escAttr(order.id)}" class="premium-input" style="width: 100%; padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Enter license key..." value="${escAttr(order.license_key || '')}">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.72rem; color: var(--text-dim); margin-bottom: 4px;">Admin Note / Reason for Customer</label>
+                            <input type="text" id="ord-note-${escAttr(order.id)}" class="premium-input" style="width: 100%; padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Optional note..." value="${escAttr(order.admin_note || '')}">
+                        </div>
+                        <div style="grid-column: 1 / -1;">
+                            <label style="display: block; font-size: 0.72rem; color: #93c5fd; margin-bottom: 4px;">Package Download URL (Unlocks Only This Package)</label>
+                            <input type="text" id="ord-dl-${escAttr(order.id)}" class="premium-input" style="width: 100%; padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Optional — uses package or main app download link if empty" value="${escAttr(matchedSwPkgDl)}">
+                        </div>
                     </div>
                 </div>
 

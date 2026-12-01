@@ -584,14 +584,26 @@
         return prefix + formatted;
     }
 
-    function orderMatchesPlan(order, plan) {
+    function orderMatchesPlan(order, plan, billingLabel) {
         if (!order || !plan) return false;
         const ordName = String(order.package_name || '').trim().toLowerCase();
         const planName = String(plan.name || '').trim().toLowerCase();
-        if (ordName && planName && ordName === planName) return true;
         const ordBadge = String(order.package_badge || '').trim().toLowerCase();
         const planBadge = String(plan.badge || '').trim().toLowerCase();
-        return Boolean(!ordName && ordBadge && planBadge && ordBadge === planBadge);
+
+        const planMatched = (ordName && planName)
+            ? ordName === planName
+            : Boolean(!ordName && ordBadge && planBadge && ordBadge === planBadge);
+        if (!planMatched) return false;
+
+        if (billingLabel && order.billing_label) {
+            const ordBilling = String(order.billing_label).trim().toLowerCase();
+            const targetBilling = String(billingLabel).trim().toLowerCase();
+            if (ordBilling && targetBilling && ordBilling !== targetBilling) {
+                return false;
+            }
+        }
+        return true;
     }
 
     function resolvePackageDownloadUrl(plan, softwareDefaultUrl) {
@@ -1795,13 +1807,13 @@
             accessState = await checkUserSoftwareAccess(ctx.softwareId, ctx.title);
         }
 
-        const planApprovedOrder = (accessState.approvedOrders || []).find(o => orderMatchesPlan(o, plan)) || null;
-        const planPendingOrder = (accessState.pendingOrders || []).find(o => orderMatchesPlan(o, plan)) || null;
-        const planRejectedOrder = (accessState.rejectedOrders || []).find(o => orderMatchesPlan(o, plan)) || null;
+        const planApprovedOrder = (accessState.approvedOrders || []).find(o => orderMatchesPlan(o, plan, chosen.label)) || null;
+        const planPendingOrder = (accessState.pendingOrders || []).find(o => orderMatchesPlan(o, plan, chosen.label)) || null;
+        const planRejectedOrder = (accessState.rejectedOrders || []).find(o => orderMatchesPlan(o, plan, chosen.label)) || null;
         const unlockedPkgUrl = (planApprovedOrder && isValidDownloadUrl(planApprovedOrder.package_download_url) ? planApprovedOrder.package_download_url : '')
             || pkgDownloadUrl;
         const planHasAccess = Boolean(planApprovedOrder || accessState.hasDirectGrant);
-        const planLicenseKey = (planApprovedOrder && planApprovedOrder.license_key) || accessState.licenseKey || '';
+        const planLicenseKey = (planApprovedOrder && planApprovedOrder.license_key) || (planApprovedOrder ? accessState.licenseKey : '') || '';
 
         const todayIso = new Date().toISOString().split('T')[0];
         const preName = (accessState.profile && (accessState.profile.display_name || accessState.profile.business_name))
