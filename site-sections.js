@@ -1391,13 +1391,14 @@
                 const swName = (orderData && orderData.software_title) || 'Software';
                 const customerName = (orderData && orderData.customer_name) || 'Customer';
                 const plainMsg = isApproved
-                    ? `Hi ${customerName},\n\nYour order (${(orderData && orderData.id) || ''}) for ${swName} has been approved and your download is now unlocked.\n` +
+                    ? `Hi ${customerName},\n\nYour order (${(orderData && orderData.id) || ''}) for ${swName} has been approved and your software download is now ready.\n` +
                       (licenseKey ? `License Key: ${licenseKey}\n` : '') +
                       (adminNote ? `Note: ${adminNote}\n` : '') +
-                      `\nOpen your account: ${siteBaseUrl}/account.html#orders`
+                      `\nPlease open the NexDV Solutions website and go to Account -> My Orders to download your software.`
                     : `Hi ${customerName},\n\nThere is an update regarding your order (${(orderData && orderData.id) || ''}) for ${swName}. Status: Rejected.\n` +
                       (rejectionReason || adminNote ? `Reason: ${rejectionReason || adminNote}\n` : '') +
-                      `\nReview or resubmit here: ${siteBaseUrl}/account.html#orders`;
+                      (rejectionImages.length > 0 ? `Reference proof image(s) are attached to this email.\n` : '') +
+                      `\nPlease open the NexDV Solutions website and go to Account -> My Orders to view details or submit again.`;
 
                 await fetchWithTimeout(settings.apps_script_url, {
                     method: 'POST',
@@ -1414,7 +1415,7 @@
                             : `Update on your ${swName} order - NexDV Solutions`,
                         message: plainMsg,
                         status: status,
-                        account_url: `${siteBaseUrl}/account.html#orders`,
+                        account_url: '',
                         order: {
                             ...orderData,
                             status,
@@ -1736,8 +1737,8 @@
                             </div>
                             <span style="font-size: 0.72rem; color: #93c5fd;">${escapeSiteHtml(preEmail)}</span>
                         </div>
-                        <p style="margin: 0 0 14px; font-size: 0.85rem; color: #fde68a; line-height: 1.5;">
-                            You already have a pending payment order for <strong>${escapeSiteHtml(ctx.title)}</strong>. Once Admin verifies your payment, download access will unlock automatically.
+                        <p style="margin: 0 0 14px; font-size: 0.85rem; color: #fde68a; line-height: 1.55;">
+                            You already have a pending payment order for <strong>${escapeSiteHtml(ctx.title)}</strong>. Once Admin verifies your payment, download access unlocks right here in <strong>Account &rarr; My Orders</strong> and an email is sent from <strong>info.nexdv@gmail.com</strong> (please also check your <strong>Spam / Promotions</strong> folder).
                         </p>
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); font-size: 0.82rem; margin-bottom: 16px;">
                             <div><span style="color: var(--text-dim); font-size: 0.72rem; display: block;">Package</span><strong style="color: #fff;">${escapeSiteHtml(po.package_name || '')} (${escapeSiteHtml(po.billing_label || '')})</strong></div>
@@ -1995,7 +1996,7 @@
                     ]);
 
                     closePricingCheckout();
-                    showSiteToast('Order submitted successfully! Redirecting to order tracking...', 'success');
+                    showSiteToast('Order submitted! Track live verification in My Account (check Inbox or Spam for email updates).', 'success');
                     setTimeout(() => {
                         window.location.href = 'account.html#orders';
                     }, 1100);

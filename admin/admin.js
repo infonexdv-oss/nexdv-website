@@ -2809,11 +2809,7 @@ function doPost(e) {
             }
           } catch (imgErr) {}
         });
-        imgsHtml = '<div style="margin-top:10px;font-size:13px;color:#475569;"><strong>Attached reference images:</strong> ' +
-          rejImgs.map(function(u, i) {
-            return '<a href="' + esc(u) + '" style="color:#2563eb;margin-right:10px;">Image ' + (i + 1) + '</a>';
-          }).join('') +
-          '</div>';
+        imgsHtml = '<div style="margin-top:8px;font-size:13px;color:#475569;"><strong>Reference image(s):</strong> Attached to this email (and visible in your Account Orders page).</div>';
       }
       var noteText = o.rejection_reason || o.admin_note || '';
       var custRows = '' +
@@ -2831,7 +2827,7 @@ function doPost(e) {
           : 'We could not complete verification for this order yet. Please check the details below and resubmit when ready.') + '</p>' +
         '<table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;margin:14px 0;">' + custRows + '</table>' +
         (noteText ? '<div style="background:#f8fafc;border-left:4px solid ' + accent + ';padding:12px 14px;margin:14px 0;"><strong>' + (isApproved ? 'Note:' : 'Reason:') + '</strong><div style="margin-top:4px;white-space:pre-wrap;">' + esc(noteText) + '</div>' + imgsHtml + '</div>' : imgsHtml) +
-        (data.account_url ? '<p style="margin:18px 0 8px 0;">Open your account &amp; orders here: <a href="' + esc(data.account_url) + '" style="color:#2563eb;font-weight:700;">' + esc(data.account_url) + '</a></p>' : '') +
+        '<p style="margin:18px 0 8px 0;">Please visit the NexDV Solutions website and open <strong>Account &rarr; My Orders</strong> to view status and access your software.</p>' +
         '<p style="color:#64748b;font-size:13px;margin-top:18px;">Best regards,<br>' + esc(senderName) + '<br>' + esc(replyTo) + '</p>' +
       '</div>';
     } else if (data.order) {
