@@ -887,36 +887,71 @@
     }
 
     const ORDERS_CONFIG_DOC_ID = 'site_orders_config';
+    const ORDERS_CONFIG_LOCAL_KEY = 'nexdv_order_email_settings_v1';
     const DEFAULT_ORDER_NOTIFY_EMAIL = 'info.nexdv@gmail.com';
     let cachedEmailSettings = null;
 
+    function readLocalOrderEmailSettings() {
+        try {
+            const raw = localStorage.getItem(ORDERS_CONFIG_LOCAL_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) { return null; }
+    }
+
+    function writeLocalOrderEmailSettings(cfg) {
+        try {
+            if (cfg && typeof cfg === 'object') {
+                localStorage.setItem(ORDERS_CONFIG_LOCAL_KEY, JSON.stringify(cfg));
+            }
+        } catch (e) {}
+    }
+
     async function getOrderEmailSettings(forceRefresh) {
         if (cachedEmailSettings && !forceRefresh) return cachedEmailSettings;
+        const localSaved = readLocalOrderEmailSettings();
         const defaults = {
-            notify_email: DEFAULT_ORDER_NOTIFY_EMAIL,
-            apps_script_url: '',
-            emailjs_service_id: '',
-            emailjs_template_id: '',
-            emailjs_public_key: '',
-            admin_emails: []
+            notify_email: (localSaved && localSaved.notify_email) || DEFAULT_ORDER_NOTIFY_EMAIL,
+            apps_script_url: (localSaved && localSaved.apps_script_url) || '',
+            emailjs_service_id: (localSaved && localSaved.emailjs_service_id) || '',
+            emailjs_template_id: (localSaved && localSaved.emailjs_template_id) || '',
+            emailjs_public_key: (localSaved && localSaved.emailjs_public_key) || '',
+            admin_emails: Array.isArray(localSaved && localSaved.admin_emails) ? localSaved.admin_emails : []
         };
         if (global.firebaseDb) {
             try {
-                const doc = await global.firebaseDb.collection('software').doc(ORDERS_CONFIG_DOC_ID).get();
-                if (doc.exists) {
+                const docRef = global.firebaseDb.collection('software').doc(ORDERS_CONFIG_DOC_ID);
+                let doc = null;
+                if (forceRefresh) {
+                    try {
+                        doc = await docRef.get({ source: 'server' });
+                    } catch (srvErr) {
+                        doc = await docRef.get();
+                    }
+                } else {
+                    doc = await docRef.get();
+                }
+                if (doc && doc.exists) {
                     const data = doc.data();
-                    const parsed = data.description ? JSON.parse(data.description) : data;
+                    let parsed = {};
+                    try {
+                        parsed = data.description ? JSON.parse(data.description) : data;
+                    } catch (e) {
+                        parsed = data;
+                    }
                     if (parsed && typeof parsed === 'object') {
                         cachedEmailSettings = {
-                            notify_email: String(parsed.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL).trim(),
-                            apps_script_url: String(parsed.apps_script_url || '').trim(),
-                            emailjs_service_id: String(parsed.emailjs_service_id || '').trim(),
-                            emailjs_template_id: String(parsed.emailjs_template_id || '').trim(),
-                            emailjs_public_key: String(parsed.emailjs_public_key || '').trim(),
-                            admin_emails: Array.isArray(parsed.admin_emails)
-                                ? parsed.admin_emails.map(e => String(e || '').trim().toLowerCase()).filter(Boolean)
+                            notify_email: String(parsed.notify_email || data.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL).trim(),
+                            apps_script_url: String(parsed.apps_script_url || data.apps_script_url || '').trim(),
+                            emailjs_service_id: String(parsed.emailjs_service_id || data.emailjs_service_id || '').trim(),
+                            emailjs_template_id: String(parsed.emailjs_template_id || data.emailjs_template_id || '').trim(),
+                            emailjs_public_key: String(parsed.emailjs_public_key || data.emailjs_public_key || '').trim(),
+                            admin_emails: Array.isArray(parsed.admin_emails || data.admin_emails)
+                                ? (parsed.admin_emails || data.admin_emails).map(e => String(e || '').trim().toLowerCase()).filter(Boolean)
                                 : []
                         };
+                        writeLocalOrderEmailSettings(cachedEmailSettings);
                         return cachedEmailSettings;
                     }
                 }

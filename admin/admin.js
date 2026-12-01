@@ -1539,7 +1539,10 @@ function switchTab(tab) {
     });
     if (tab === 'footer') renderFooterPreview();
     if (tab === 'about') renderAboutPreview();
-    if (tab === 'orders') renderOrdersList();
+    if (tab === 'orders') {
+        loadOrderSettings();
+        renderOrdersList();
+    }
     if (tab === 'users') renderUsersList();
 }
 
@@ -2181,19 +2184,43 @@ window.saveAboutSettings = async function () {
 };
 
 // --- Orders & Customer Access Management ---
-async function loadOrderSettings() {
+function setOrderSettingsStatus(msg, color) {
+    const el = document.getElementById('orders-settings-status');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.color = color || 'var(--text-dim)';
+}
+
+function applyOrderSettingsToInputs(s) {
     const emailInput = document.getElementById('orders-notify-email');
-    if (!emailInput || !window.NexdvSiteSections) return;
-    const s = await window.NexdvSiteSections.getOrderEmailSettings(true);
-    emailInput.value = s.notify_email || 'info.nexdv@gmail.com';
     const gs = document.getElementById('orders-apps-script-url');
     const srv = document.getElementById('orders-emailjs-service');
     const tpl = document.getElementById('orders-emailjs-template');
     const pub = document.getElementById('orders-emailjs-public');
-    if (gs) gs.value = s.apps_script_url || '';
-    if (srv) srv.value = s.emailjs_service_id || '';
-    if (tpl) tpl.value = s.emailjs_template_id || '';
-    if (pub) pub.value = s.emailjs_public_key || '';
+    if (emailInput && document.activeElement !== emailInput) emailInput.value = (s && s.notify_email) || 'info.nexdv@gmail.com';
+    if (gs && document.activeElement !== gs) gs.value = (s && s.apps_script_url) || '';
+    if (srv && document.activeElement !== srv) srv.value = (s && s.emailjs_service_id) || '';
+    if (tpl && document.activeElement !== tpl) tpl.value = (s && s.emailjs_template_id) || '';
+    if (pub && document.activeElement !== pub) pub.value = (s && s.emailjs_public_key) || '';
+}
+
+async function loadOrderSettings() {
+    const emailInput = document.getElementById('orders-notify-email');
+    if (!emailInput || !window.NexdvSiteSections) return;
+    try {
+        const localRaw = localStorage.getItem('nexdv_order_email_settings_v1');
+        if (localRaw) applyOrderSettingsToInputs(JSON.parse(localRaw));
+    } catch (e) {}
+
+    const s = await window.NexdvSiteSections.getOrderEmailSettings(true);
+    applyOrderSettingsToInputs(s);
+    if (s && s.apps_script_url) {
+        setOrderSettingsStatus('Google Apps Script Web App URL active & synced.', '#6ee7b7');
+    } else if (s && s.emailjs_service_id) {
+        setOrderSettingsStatus('EmailJS provider active & synced.', '#6ee7b7');
+    } else {
+        setOrderSettingsStatus('No Apps Script / EmailJS URL saved yet — using FormSubmit fallback.', '#fbbf24');
+    }
 }
 
 window.saveOrderNotifyEmail = async function () {
@@ -2216,24 +2243,40 @@ window.saveOrderNotifyEmail = async function () {
             ...(Array.isArray(currentSettings.admin_emails) ? currentSettings.admin_emails : []),
             ...(curUserEmail ? [curUserEmail] : [])
         ]));
+        const settingsObj = {
+            notify_email: email,
+            apps_script_url,
+            emailjs_service_id,
+            emailjs_template_id,
+            emailjs_public_key,
+            admin_emails: adminEmails
+        };
+        try {
+            localStorage.setItem('nexdv_order_email_settings_v1', JSON.stringify(settingsObj));
+        } catch (e) {}
+
         await window.firebaseDb.collection('software').doc(S.ORDERS_CONFIG_DOC_ID).set({
             title: 'Site Orders Notification Configuration',
             type: 'site_config',
             version: '1.0',
             short_description: 'Order Email Settings',
-            description: JSON.stringify({
-                notify_email: email,
-                apps_script_url,
-                emailjs_service_id,
-                emailjs_template_id,
-                emailjs_public_key,
-                admin_emails: adminEmails
-            }),
+            notify_email: email,
+            apps_script_url,
+            emailjs_service_id,
+            emailjs_template_id,
+            emailjs_public_key,
+            admin_emails: adminEmails,
+            description: JSON.stringify(settingsObj),
             updated_at: new Date().toISOString()
         }, { merge: true });
         await S.getOrderEmailSettings(true);
+        setOrderSettingsStatus(
+            apps_script_url ? 'Saved to Firebase & browser cache! Web App URL is active.' : 'Saved to Firebase.',
+            '#6ee7b7'
+        );
         showToast('Order email settings saved!', 'success');
     } catch (err) {
+        setOrderSettingsStatus('Cloud save failed (' + err.message + ') — check Firestore Rules permission for your admin email!', '#f87171');
         showToast('Failed to save email settings: ' + err.message, 'error');
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
@@ -2939,14 +2982,15 @@ if (window.firebaseAuth) {
                             return;
                         }
                     }
-                    ensureAdminEmailRegistered(user);
+                    loadOrderSettings().then(() => ensureAdminEmailRegistered(user));
                 } catch (e) {}
+            } else {
+                loadOrderSettings();
             }
-            await loadSoftware();
+            loadSoftware();
             loadMessages();
             loadOrders();
             loadCustomers();
-            loadOrderSettings();
             loadFooterSettings();
             loadAboutSettings();
         }
