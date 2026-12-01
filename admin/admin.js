@@ -2233,7 +2233,13 @@ window.saveOrderNotifyEmail = async function () {
     const emailjs_service_id = (document.getElementById('orders-emailjs-service')?.value || '').trim();
     const emailjs_template_id = (document.getElementById('orders-emailjs-template')?.value || '').trim();
     const emailjs_public_key = (document.getElementById('orders-emailjs-public')?.value || '').trim();
-    if (!email) return showToast('Enter a notification email address.', 'error');
+    if (!email) {
+        showToast('Enter a notification email address.', 'error');
+        return false;
+    }
+    if (apps_script_url && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(apps_script_url)) {
+        showToast('Warning: Google Apps Script URL must be the Web App URL ending in /exec', 'error');
+    }
 
     if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
     try {
@@ -2275,9 +2281,11 @@ window.saveOrderNotifyEmail = async function () {
             '#6ee7b7'
         );
         showToast('Order email settings saved!', 'success');
+        return true;
     } catch (err) {
         setOrderSettingsStatus('Cloud save failed (' + err.message + ') — check Firestore Rules permission for your admin email!', '#f87171');
         showToast('Failed to save email settings: ' + err.message, 'error');
+        return false;
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
     }
@@ -2288,6 +2296,13 @@ window.sendTestOrderEmail = async function () {
     const btn = document.getElementById('orders-email-test-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
     try {
+        const liveOverride = {
+            notify_email: (document.getElementById('orders-notify-email')?.value || '').trim(),
+            apps_script_url: (document.getElementById('orders-apps-script-url')?.value || '').trim(),
+            emailjs_service_id: (document.getElementById('orders-emailjs-service')?.value || '').trim(),
+            emailjs_template_id: (document.getElementById('orders-emailjs-template')?.value || '').trim(),
+            emailjs_public_key: (document.getElementById('orders-emailjs-public')?.value || '').trim()
+        };
         await window.saveOrderNotifyEmail();
         const res = await window.NexdvSiteSections.sendOrderEmailNotification({
             id: 'TEST-' + Date.now(),
@@ -2306,9 +2321,9 @@ window.sendTestOrderEmail = async function () {
             payment_reference: 'TEST-REF-' + String(Date.now()).slice(-5),
             receipt_url: 'https://nexdv.gleeze.com/',
             created_at: new Date().toISOString()
-        });
+        }, liveOverride);
         if (res && res.ok) {
-            showToast(res.message || 'Test email sent!', 'success');
+            showToast(res.message || 'Test email sent!', res.provider === 'formsubmit' ? 'error' : 'success');
         } else {
             showToast('Email notice: ' + ((res && res.message) || 'Check browser/host domain (FormSubmit blocks file:// and localhost).'), 'error');
         }
@@ -2721,7 +2736,9 @@ function doPost(e) {
     var senderName = data.from_name || 'NexDV Solutions';
     var replyTo = data.reply_to || 'info.nexdv@gmail.com';
     var to = data.to || data.to_email || 'info.nexdv@gmail.com';
-    var subject = data.subject || (data.order ? ('New NexDV Order: ' + (data.order.software_title || 'Software')) : 'NexDV Solutions Notification');
+    var subject = data.subject || (data.type === 'order_status_update' && data.order
+      ? ('NexDV Solutions: ' + (String(data.status || data.order.status || '').toLowerCase() === 'approved' ? 'Order Approved' : 'Order Update') + ' - ' + (data.order.software_title || 'Software'))
+      : (data.order ? ('NexDV Order: ' + (data.order.software_title || 'Software')) : 'NexDV Solutions Notification'));
     var bodyText = data.message || '';
     var htmlBody = '';
 
@@ -2730,7 +2747,7 @@ function doPost(e) {
       var st = String(data.status || o.status || '').toLowerCase();
       var isApproved = st === 'approved';
       var accent = isApproved ? '#10b981' : '#ef4444';
-      var badge = isApproved ? 'ORDER APPROVED — DOWNLOAD UNLOCKED' : 'ORDER REJECTED — ACTION REQUIRED';
+      var badge = isApproved ? 'Order Approved — Download Unlocked' : 'Order Update — Verification Failed';
       var rejImgs = Array.isArray(o.rejection_images) ? o.rejection_images : [];
       var imgsHtml = '';
       if (rejImgs.length > 0) {
@@ -2776,14 +2793,24 @@ function doPost(e) {
       '</div>';
     }
 
-    MailApp.sendEmail({
-      to: to,
+    var mailOpts = {
       name: senderName,
-      replyTo: replyTo,
-      subject: subject,
-      body: bodyText,
-      htmlBody: htmlBody || undefined
-    });
+      replyTo: replyTo
+    };
+    if (htmlBody) mailOpts.htmlBody = htmlBody;
+
+    try {
+      GmailApp.sendEmail(to, subject, bodyText || 'NexDV Solutions Notification', mailOpts);
+    } catch (gmailErr) {
+      MailApp.sendEmail({
+        to: to,
+        name: senderName,
+        replyTo: replyTo,
+        subject: subject,
+        body: bodyText || 'NexDV Solutions Notification',
+        htmlBody: htmlBody || undefined
+      });
+    }
 
     return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {

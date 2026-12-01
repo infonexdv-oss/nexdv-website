@@ -1218,8 +1218,17 @@
         };
     }
 
-    async function sendOrderEmailNotification(orderData) {
-        const settings = await getOrderEmailSettings(true);
+    async function sendOrderEmailNotification(orderData, overrideSettings) {
+        const fetched = await getOrderEmailSettings(true);
+        const ov = overrideSettings || {};
+        const settings = {
+            ...fetched,
+            notify_email: ov.notify_email !== undefined ? String(ov.notify_email || '').trim() : fetched.notify_email,
+            apps_script_url: ov.apps_script_url !== undefined ? String(ov.apps_script_url || '').trim() : fetched.apps_script_url,
+            emailjs_service_id: ov.emailjs_service_id !== undefined ? String(ov.emailjs_service_id || '').trim() : fetched.emailjs_service_id,
+            emailjs_template_id: ov.emailjs_template_id !== undefined ? String(ov.emailjs_template_id || '').trim() : fetched.emailjs_template_id,
+            emailjs_public_key: ov.emailjs_public_key !== undefined ? String(ov.emailjs_public_key || '').trim() : fetched.emailjs_public_key
+        };
         const targetEmail = settings.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL;
         const isTest = !orderData || !orderData.id || String(orderData.id).startsWith('TEST-');
 
@@ -1371,15 +1380,32 @@
 
         try {
             if (settings.apps_script_url) {
+                const isApproved = String(status || '').toLowerCase() === 'approved';
+                const swName = (orderData && orderData.software_title) || 'Software';
+                const customerName = (orderData && orderData.customer_name) || 'Customer';
+                const plainMsg = isApproved
+                    ? `Hi ${customerName},\n\nYour order (${(orderData && orderData.id) || ''}) for ${swName} has been approved and your download is now unlocked.\n` +
+                      (licenseKey ? `License Key: ${licenseKey}\n` : '') +
+                      (adminNote ? `Note: ${adminNote}\n` : '') +
+                      `\nOpen your account: ${siteBaseUrl}/account.html#orders`
+                    : `Hi ${customerName},\n\nThere is an update regarding your order (${(orderData && orderData.id) || ''}) for ${swName}. Status: Rejected.\n` +
+                      (rejectionReason || adminNote ? `Reason: ${rejectionReason || adminNote}\n` : '') +
+                      `\nReview or resubmit here: ${siteBaseUrl}/account.html#orders`;
+
                 await fetchWithTimeout(settings.apps_script_url, {
                     method: 'POST',
                     mode: 'no-cors',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         type: 'order_status_update',
+                        to: customerEmail,
                         to_email: customerEmail,
                         from_name: 'NexDV Solutions',
                         reply_to: fromEmail,
+                        subject: isApproved
+                            ? `NexDV Solutions: Your ${swName} order is approved`
+                            : `NexDV Solutions: Action required for your ${swName} order`,
+                        message: plainMsg,
                         status: status,
                         account_url: `${siteBaseUrl}/account.html#orders`,
                         order: {
