@@ -18,6 +18,23 @@ if (typeof firebase !== 'undefined') {
   window.firebaseApp = firebase.app();
   window.firebaseAuth = firebase.auth();
   window.firebaseDb = firebase.firestore();
+
+  // Persist login session across browser refreshes & tabs (LOCAL IndexedDB/localStorage)
+  window.ensureFirebaseAuthPersistence = function() {
+    if (!window.firebaseAuth || !firebase.auth || !firebase.auth.Auth || !firebase.auth.Auth.Persistence) {
+      return Promise.resolve();
+    }
+    return window.firebaseAuth
+      .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+      .catch(() => window.firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.SESSION))
+      .catch(() => {});
+  };
+  window.firebaseAuthPersistencePromise = window.ensureFirebaseAuthPersistence();
+
+  // Enable Firestore offline cache so user profile, software catalog, and orders stay cached
+  try {
+    window.firebaseDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  } catch (e) {}
 } else {
   console.warn("Firebase SDK not loaded yet.");
 }

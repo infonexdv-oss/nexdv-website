@@ -412,9 +412,9 @@ input:checked + .slider:before { transform: translateX(20px); }
                 <div class="glass-card" style="padding: 18px 22px; margin-bottom: 24px; border: 1px solid rgba(59,130,246,0.28);">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;">
                         <div style="flex: 1; min-width: 240px;">
-                            <div style="font-size: 0.92rem; font-weight: 700; color: #fff; margin-bottom: 4px;">Real-Time Order Email Notification</div>
+                            <div style="font-size: 0.92rem; font-weight: 700; color: #fff; margin-bottom: 4px;">Real-Time Order Email Notification (Primary Inbox Fix)</div>
                             <div style="font-size: 0.78rem; color: var(--text-dim); line-height: 1.45;">
-                                Works on live <strong>https://</strong> (GitHub Pages) via FormSubmit (click the one-time activation email on your first order), OR add free <strong>EmailJS</strong> IDs below for instant direct Gmail delivery from any URL.
+                                FormSubmit emails often land in Gmail <strong>Spam</strong> (shared sender). For <strong>Primary Inbox</strong> delivery, paste a free <strong>Google Apps Script URL</strong> or <strong>EmailJS</strong> below — OR create a Gmail filter for <code>formsubmit.co</code> &rarr; "Never send to Spam".
                             </div>
                         </div>
                         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; flex: 1; min-width: 240px; max-width: 560px;">
@@ -424,10 +424,22 @@ input:checked + .slider:before { transform: translateX(20px); }
                         </div>
                     </div>
                     <details style="margin-top: 12px; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 10px;">
-                        <summary style="cursor: pointer; font-size: 0.8rem; color: #93c5fd; font-weight: 600;">Optional: EmailJS Credentials (Recommended for instant Gmail delivery)</summary>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; margin-top: 10px;">
-                            <input type="text" id="orders-emailjs-service" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="EmailJS Service ID (e.g. service_xxx)">
-                            <input type="text" id="orders-emailjs-template" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="EmailJS Template ID (e.g. template_xxx)">
+                        <summary style="cursor: pointer; font-size: 0.8rem; color: #6ee7b7; font-weight: 600;">Primary Inbox &amp; Customer Status Emails: Google Apps Script Setup (100% Free, Zero Spam)</summary>
+                        <div style="margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.2); font-size: 0.78rem; color: var(--text-dim); line-height: 1.5; margin-bottom: 10px;">
+                            Deploy this script under <strong style="color: #fff;">info.nexdv@gmail.com</strong> at <a href="https://script.google.com" target="_blank" rel="noopener noreferrer" style="color: #60a5fa; text-decoration: underline;">script.google.com</a> (Web App &rarr; Execute as: <em>Me</em>, Who has access: <em>Anyone</em>) to send both Admin new-order alerts and Customer Approved/Rejected emails directly from your Gmail.
+                            <div style="margin-top: 8px;">
+                                <button type="button" onclick="copyGoogleAppsScriptCode()" class="btn-outline" style="padding: 6px 12px; font-size: 0.76rem; border-color: rgba(16,185,129,0.45); color: #6ee7b7; display: inline-flex; align-items: center; gap: 6px;">
+                                    <i data-lucide="copy" style="width: 13px;"></i> Copy Google Apps Script Code (New Orders + Approve/Reject)
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.76rem; color: #93c5fd; margin-bottom: 5px;">Google Apps Script Web App URL (Recommended — sends directly from your own Gmail)</label>
+                            <input type="text" id="orders-apps-script-url" class="premium-input" style="width: 100%; padding: 9px 12px !important; font-size: 0.82rem !important; margin-bottom: 10px;" placeholder="https://script.google.com/macros/s/.../exec">
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px;">
+                            <input type="text" id="orders-emailjs-service" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="OR EmailJS Service ID">
+                            <input type="text" id="orders-emailjs-template" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="EmailJS Template ID">
                             <input type="text" id="orders-emailjs-public" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="EmailJS Public Key">
                         </div>
                     </details>
@@ -923,6 +935,57 @@ input:checked + .slider:before { transform: translateX(20px); }
         <div style="display: flex; gap: 15px; width: 100%;">
             <button class="btn-outline" style="flex: 1; border-color: rgba(255,255,255,0.2); color: white; display: flex; justify-content: center; align-items: center;" onclick="closeLogoutConfirm()">Cancel</button>
             <button class="btn-primary" style="flex: 1; display: flex; justify-content: center; align-items: center;" onclick="executeLogoutAction()">Logout</button>
+        </div>
+    </div>
+</div>
+
+<!-- Reject Order Modal (Reason + Proof Images + Customer Email) -->
+<div id="reject-order-modal" class="modal-overlay hidden" style="display: none; align-items: center; justify-content: center; z-index: 3100; padding: 16px;">
+    <div class="glass-card" style="width: 580px; max-width: 100%; max-height: 92vh; overflow-y: auto; padding: 26px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px;">
+            <div>
+                <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; font-size: 0.72rem; font-weight: 700; margin-bottom: 8px;">
+                    <i data-lucide="x-circle" style="width: 13px;"></i> REJECT ORDER
+                </div>
+                <h2 style="font-size: 1.3rem; margin: 0;">Reject Order &amp; Notify Customer</h2>
+                <p id="reject-order-meta" style="color: var(--text-dim); font-size: 0.84rem; margin: 5px 0 0 0;"></p>
+            </div>
+            <button type="button" onclick="closeRejectOrderModal()" style="background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: #fff; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <i data-lucide="x" style="width: 18px;"></i>
+            </button>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 14px;">
+            <label style="display: block; font-size: 0.82rem; font-weight: 600; color: #fca5a5; margin-bottom: 6px;">Rejection Reason * (Visible to customer &amp; included in email)</label>
+            <textarea id="reject-order-reason" class="premium-input" rows="4" placeholder="e.g. Uploaded bank slip is unclear / payment reference could not be verified / insufficient amount paid..." style="width: 100%; resize: vertical; line-height: 1.5;"></textarea>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 14px;">
+            <label style="display: block; font-size: 0.82rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">Attach Explanation / Proof Images (Optional)</label>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px;">
+                <label style="display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 10px; border: 1px dashed rgba(96,165,250,0.45); background: rgba(59,130,246,0.08); color: #93c5fd; font-size: 0.82rem; font-weight: 600; cursor: pointer;">
+                    <i data-lucide="image-plus" style="width: 16px;"></i> Upload Images
+                    <input type="file" id="reject-order-images-input" accept="image/*" multiple style="display: none;" onchange="onRejectOrderFilesChange(this)">
+                </label>
+                <span style="font-size: 0.76rem; color: var(--text-dim);">or paste URL:</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <input type="url" id="reject-order-image-url" class="premium-input" placeholder="https://..." style="flex: 1; min-width: 180px; padding: 8px 12px !important; font-size: 0.82rem !important;">
+                <button type="button" onclick="addRejectOrderImageUrl()" class="btn-outline" style="padding: 8px 14px; font-size: 0.8rem;">Add URL</button>
+            </div>
+            <div id="reject-order-images-preview" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;"></div>
+        </div>
+
+        <label style="display: flex; align-items: center; gap: 9px; font-size: 0.84rem; color: #cbd5e1; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); margin-bottom: 18px; cursor: pointer;">
+            <input type="checkbox" id="reject-order-send-email" checked style="width: 16px; height: 16px; accent-color: #ef4444;">
+            <span>Send rejection status email (with reason &amp; images) to customer's logged-in email via NexDV Solutions</span>
+        </label>
+
+        <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+            <button type="button" onclick="closeRejectOrderModal()" class="btn-outline" style="padding: 10px 18px;">Cancel</button>
+            <button type="button" id="reject-order-confirm-btn" onclick="confirmRejectOrder()" class="btn-primary" style="width: auto; padding: 10px 20px; background: linear-gradient(135deg, #dc2626, #ef4444); border-color: #f87171;">
+                <i data-lucide="x-circle" style="width: 16px;"></i> Confirm Reject &amp; Send Email
+            </button>
         </div>
     </div>
 </div>

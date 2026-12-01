@@ -72,12 +72,33 @@
             lucide.createIcons();
 
             try {
+                if (window.firebaseAuthPersistencePromise) {
+                    await window.firebaseAuthPersistencePromise;
+                }
                 const cred = await window.firebaseAuth.signInWithEmailAndPassword(email, password);
                 if (window.firebaseDb && cred.user) {
                     const custSnap = await window.firebaseDb.collection('customers').doc(cred.user.uid).get();
                     if (custSnap.exists && custSnap.data().role === 'customer') {
-                        await window.firebaseAuth.signOut();
-                        throw new Error('This is a customer account. Please sign in at the main website Account page.');
+                        let isAdminEmail = false;
+                        try {
+                            const cfgDoc = await window.firebaseDb.collection('software').doc('site_orders_config').get();
+                            const cfgData = cfgDoc.exists ? cfgDoc.data() : null;
+                            const parsedCfg = cfgData && cfgData.description ? JSON.parse(cfgData.description) : (cfgData || {});
+                            const em = (cred.user.email || '').trim().toLowerCase();
+                            const list = Array.isArray(parsedCfg.admin_emails) ? parsedCfg.admin_emails.map(x => String(x || '').trim().toLowerCase()) : [];
+                            const notifyEm = String(parsedCfg.notify_email || 'info.nexdv@gmail.com').trim().toLowerCase();
+                            isAdminEmail = Boolean(em && (list.includes(em) || em === notifyEm));
+                        } catch (e) {}
+
+                        if (isAdminEmail) {
+                            await window.firebaseDb.collection('customers').doc(cred.user.uid).set({
+                                role: 'admin',
+                                updated_at: new Date().toISOString()
+                            }, { merge: true });
+                        } else {
+                            await window.firebaseAuth.signOut();
+                            throw new Error('This email has role="customer" in Firestore "customers" (happens if you logged into the main website with it). If this is your Admin email, open Firebase Console -> Firestore -> customers -> delete this email document or change role to "admin".');
+                        }
                     }
                 }
                 loginBtn.innerHTML = '<i data-lucide="check-circle" style="width: 18px; height: 18px; margin-right: 8px; vertical-align: middle;"></i> <span style="vertical-align: middle;">Success</span>';
@@ -103,7 +124,19 @@
                         try {
                             const custSnap = await window.firebaseDb.collection('customers').doc(user.uid).get();
                             if (custSnap.exists && custSnap.data().role === 'customer') {
-                                return;
+                                const cfgDoc = await window.firebaseDb.collection('software').doc('site_orders_config').get();
+                                const cfgData = cfgDoc.exists ? cfgDoc.data() : null;
+                                const parsedCfg = cfgData && cfgData.description ? JSON.parse(cfgData.description) : (cfgData || {});
+                                const em = (user.email || '').trim().toLowerCase();
+                                const list = Array.isArray(parsedCfg.admin_emails) ? parsedCfg.admin_emails.map(x => String(x || '').trim().toLowerCase()) : [];
+                                const notifyEm = String(parsedCfg.notify_email || 'info.nexdv@gmail.com').trim().toLowerCase();
+                                if (!em || (!list.includes(em) && em !== notifyEm)) {
+                                    return;
+                                }
+                                await window.firebaseDb.collection('customers').doc(user.uid).set({
+                                    role: 'admin',
+                                    updated_at: new Date().toISOString()
+                                }, { merge: true });
                             }
                         } catch (e) {}
                     }

@@ -138,6 +138,7 @@
 
     window.logoutCustomerAccount = async function () {
         if (!window.firebaseAuth) return;
+        try { localStorage.removeItem('nexdv_cached_auth_v1'); } catch (e) {}
         await window.firebaseAuth.signOut();
     };
 
@@ -279,6 +280,11 @@
                 : '';
 
             const submittedDate = order.created_at ? new Date(order.created_at).toLocaleString() : 'Recent';
+            const rejReason = st === 'rejected' ? (order.rejection_reason || order.admin_note || '') : '';
+            const rejImages = (st === 'rejected' && Array.isArray(order.rejection_images)) ? order.rejection_images : [];
+            const rejGalleryHtml = rejImages.length > 0
+                ? `<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">${rejImages.map((u, idx) => `<a href="${esc(u)}" target="_blank" rel="noopener" title="Open rejection proof ${idx + 1}" style="display: inline-block; border-radius: 10px; overflow: hidden; border: 1px solid rgba(248,113,113,0.45);"><img src="${esc(u)}" alt="Rejection Proof ${idx + 1}" style="width: 68px; height: 68px; object-fit: cover; display: block;"></a>`).join('')}</div>`
+                : '';
 
             return `
                 <div class="acc-order-card">
@@ -301,7 +307,12 @@
                     </div>
 
                     ${order.license_key ? `<div style="padding: 9px 14px; border-radius: 10px; background: rgba(16,185,129,0.1); border: 1px dashed rgba(52,211,153,0.45); color: #a7f3d0; font-family: monospace; font-size: 0.86rem;">License Key: <strong>${esc(order.license_key)}</strong></div>` : ''}
-                    ${order.admin_note ? `<div style="padding: 9px 14px; border-radius: 10px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: #cbd5e1; font-size: 0.84rem;"><strong>Admin Note:</strong> ${esc(order.admin_note)}</div>` : ''}
+                    ${st === 'rejected' && (rejReason || rejImages.length > 0) ? `
+                        <div style="padding: 12px 14px; border-radius: 12px; background: rgba(239,68,68,0.1); border: 1px solid rgba(248,113,113,0.35); color: #fecaca; font-size: 0.84rem;">
+                            <div><strong>Rejection Reason:</strong> ${esc(rejReason || 'See attached image(s)')}</div>
+                            ${rejGalleryHtml}
+                        </div>
+                    ` : (order.admin_note ? `<div style="padding: 9px 14px; border-radius: 10px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: #cbd5e1; font-size: 0.84rem;"><strong>Admin Note:</strong> ${esc(order.admin_note)}</div>` : '')}
 
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
                         ${isUnlocked && meta.downloadUrl ? `
@@ -310,6 +321,7 @@
                             </a>
                             ${meta.bonusUrl ? `<span style="font-size: 0.78rem; color: #93c5fd;">Includes free ${esc(meta.bonusTitle || 'Mobile App')} (auto-downloads)</span>` : ''}
                         ` : ''}
+                        ${st === 'rejected' && sw ? `<a href="pc.html?id=${encodeURIComponent(sw.id)}#pricing" class="btn-primary" style="padding: 9px 16px; font-size: 0.82rem;"><i data-lucide="rotate-cw" style="width: 14px;"></i> Resubmit Order</a>` : ''}
                         ${order.receipt_url ? `<a href="${esc(order.receipt_url)}" target="_blank" rel="noopener" class="btn-outline" style="padding: 9px 15px; font-size: 0.82rem;"><i data-lucide="receipt" style="width: 14px;"></i> View Receipt</a>` : ''}
                         ${sw ? `<a href="pc.html?id=${encodeURIComponent(sw.id)}" class="btn-outline" style="padding: 9px 15px; font-size: 0.82rem;">Open Software Page</a>` : ''}
                     </div>
@@ -338,6 +350,9 @@
                 if (btn) btn.disabled = true;
 
                 try {
+                    if (window.firebaseAuthPersistencePromise) {
+                        await window.firebaseAuthPersistencePromise;
+                    }
                     if (authMode === 'login') {
                         const cred = await window.firebaseAuth.signInWithEmailAndPassword(email, password);
                         await S().upsertCustomerProfile(cred.user, { recordLogin: true });
@@ -388,11 +403,14 @@
                     if (name && currentUserObj.updateProfile) {
                         await currentUserObj.updateProfile({ displayName: name });
                     }
-                    await S().upsertCustomerProfile(currentUserObj, {
+                    const updatedProf = await S().upsertCustomerProfile(currentUserObj, {
                         display_name: name,
                         phone,
                         business_name: business
                     });
+                    if (window.__nexdvRefreshNavAvatar) {
+                        window.__nexdvRefreshNavAvatar(currentUserObj, updatedProf);
+                    }
                     if (statusEl) {
                         statusEl.style.display = 'block';
                         statusEl.style.color = '#34d399';
@@ -422,6 +440,9 @@
                 if (user) {
                     if (authView) authView.style.display = 'none';
                     if (dashView) dashView.style.display = 'flex';
+                    if (window.location.hash === '#orders') {
+                        window.switchAccountPanel('orders');
+                    }
                     await window.refreshCustomerPortal();
                 } else {
                     if (dashView) dashView.style.display = 'none';

@@ -2186,9 +2186,11 @@ async function loadOrderSettings() {
     if (!emailInput || !window.NexdvSiteSections) return;
     const s = await window.NexdvSiteSections.getOrderEmailSettings(true);
     emailInput.value = s.notify_email || 'info.nexdv@gmail.com';
+    const gs = document.getElementById('orders-apps-script-url');
     const srv = document.getElementById('orders-emailjs-service');
     const tpl = document.getElementById('orders-emailjs-template');
     const pub = document.getElementById('orders-emailjs-public');
+    if (gs) gs.value = s.apps_script_url || '';
     if (srv) srv.value = s.emailjs_service_id || '';
     if (tpl) tpl.value = s.emailjs_template_id || '';
     if (pub) pub.value = s.emailjs_public_key || '';
@@ -2200,6 +2202,7 @@ window.saveOrderNotifyEmail = async function () {
     const emailInput = document.getElementById('orders-notify-email');
     const btn = document.getElementById('orders-email-save-btn');
     const email = (emailInput?.value || '').trim();
+    const apps_script_url = (document.getElementById('orders-apps-script-url')?.value || '').trim();
     const emailjs_service_id = (document.getElementById('orders-emailjs-service')?.value || '').trim();
     const emailjs_template_id = (document.getElementById('orders-emailjs-template')?.value || '').trim();
     const emailjs_public_key = (document.getElementById('orders-emailjs-public')?.value || '').trim();
@@ -2207,6 +2210,12 @@ window.saveOrderNotifyEmail = async function () {
 
     if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
     try {
+        const currentSettings = await S.getOrderEmailSettings(true);
+        const curUserEmail = (window.firebaseAuth?.currentUser?.email || '').trim().toLowerCase();
+        const adminEmails = Array.from(new Set([
+            ...(Array.isArray(currentSettings.admin_emails) ? currentSettings.admin_emails : []),
+            ...(curUserEmail ? [curUserEmail] : [])
+        ]));
         await window.firebaseDb.collection('software').doc(S.ORDERS_CONFIG_DOC_ID).set({
             title: 'Site Orders Notification Configuration',
             type: 'site_config',
@@ -2214,9 +2223,11 @@ window.saveOrderNotifyEmail = async function () {
             short_description: 'Order Email Settings',
             description: JSON.stringify({
                 notify_email: email,
+                apps_script_url,
                 emailjs_service_id,
                 emailjs_template_id,
-                emailjs_public_key
+                emailjs_public_key,
+                admin_emails: adminEmails
             }),
             updated_at: new Date().toISOString()
         }, { merge: true });
@@ -2237,20 +2248,20 @@ window.sendTestOrderEmail = async function () {
         await window.saveOrderNotifyEmail();
         const res = await window.NexdvSiteSections.sendOrderEmailNotification({
             id: 'TEST-' + Date.now(),
-            software_title: 'Test Order Notification',
-            package_badge: 'TEST',
+            software_title: 'Rupix PRO (Admin Test)',
+            package_badge: 'STARTER',
             package_name: 'Starter Business',
             billing_label: 'Monthly',
             amount_paid: 'Rs. 2,500',
-            customer_name: 'NexDV Admin Test',
-            user_email: 'info.nexdv@gmail.com',
+            customer_name: 'NexDV Verification Test',
+            user_email: 'customer-test@nexdv.gleeze.com',
             phone: '+94 78 735 4843',
             payment_method: 'Bank Transfer',
             bank_name: 'BOC',
-            sender_name: 'Test Sender',
+            sender_name: 'Test Customer',
             payment_date: new Date().toISOString().split('T')[0],
-            payment_reference: 'TEST-REF-001',
-            receipt_url: 'N/A',
+            payment_reference: 'TEST-REF-' + String(Date.now()).slice(-5),
+            receipt_url: 'https://nexdv.gleeze.com/',
             created_at: new Date().toISOString()
         });
         if (res && res.ok) {
@@ -2329,6 +2340,8 @@ window.renderOrdersList = function () {
         const statusBg = st === 'approved' ? 'rgba(16,185,129,0.14)' : (st === 'rejected' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)');
         const statusLabel = st === 'approved' ? 'APPROVED — DOWNLOAD UNLOCKED' : (st === 'rejected' ? 'REJECTED' : 'PENDING VERIFICATION');
         const submittedAt = order.created_at ? new Date(order.created_at).toLocaleString() : 'Recent';
+        const rejReason = order.rejection_reason || (st === 'rejected' ? order.admin_note : '');
+        const rejImgs = Array.isArray(order.rejection_images) ? order.rejection_images : [];
 
         return `
             <div class="glass-card" style="padding: 22px; border-radius: 18px; border: 1px solid ${st === 'approved' ? 'rgba(52,211,153,0.35)' : (st === 'rejected' ? 'rgba(248,113,113,0.35)' : 'rgba(251,191,36,0.35)')}; display: flex; flex-direction: column; gap: 14px;">
@@ -2338,7 +2351,7 @@ window.renderOrdersList = function () {
                             <span class="badge" style="margin: 0; font-size: 0.7rem;">${escAttr((order.package_badge || 'ORDER').toUpperCase())}</span>
                             <h3 style="margin: 0; font-size: 1.2rem; color: #fff;">${escAttr(order.software_title)} — ${escAttr(order.package_name)}</h3>
                         </div>
-                        <div style="font-size: 0.82rem; color: var(--text-dim);">Order ID: <code>${escAttr(order.id)}</code> • ${escAttr(submittedAt)}${order.email_status_msg ? ` • <span style="color: ${order.email_status === 'sent' ? '#6ee7b7' : '#fbbf24'};">${escAttr(order.email_status_msg)}</span>` : ''}</div>
+                        <div style="font-size: 0.82rem; color: var(--text-dim);">Order ID: <code>${escAttr(order.id)}</code> • ${escAttr(submittedAt)}${order.email_status_msg ? ` • <span style="color: ${order.email_status === 'sent' ? '#6ee7b7' : '#fbbf24'};">${escAttr(order.email_status_msg)}</span>` : ''}${order.customer_email_status_msg ? ` • <span style="color: ${order.customer_email_status === 'sent' ? '#93c5fd' : '#fca5a5'};">${escAttr(order.customer_email_status_msg)}</span>` : ''}</div>
                     </div>
                     <span style="padding: 5px 12px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: ${statusBg}; color: ${statusColor}; border: 1px solid ${statusColor};">${statusLabel}</span>
                 </div>
@@ -2350,6 +2363,22 @@ window.renderOrdersList = function () {
                     <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Reference ID &amp; Date</span><strong style="color: #93c5fd; font-family: monospace;">${escAttr(order.payment_reference)}</strong><div style="color: #cbd5e1;">Paid on: ${escAttr(order.payment_date)}</div></div>
                 </div>
 
+                ${(st === 'rejected' && (rejReason || rejImgs.length > 0)) ? `
+                    <div style="padding: 12px 14px; border-radius: 12px; background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.28); font-size: 0.84rem;">
+                        <div style="font-weight: 700; color: #fca5a5; margin-bottom: 4px;">Rejection Reason Shown to Customer:</div>
+                        ${rejReason ? `<div style="color: #fecaca; line-height: 1.5; white-space: pre-wrap;">${escAttr(rejReason)}</div>` : ''}
+                        ${rejImgs.length > 0 ? `
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                                ${rejImgs.map((imgUrl, i) => `
+                                    <a href="${escAttr(imgUrl)}" target="_blank" rel="noopener" style="display: inline-block; border-radius: 8px; overflow: hidden; border: 1px solid rgba(248,113,113,0.45);">
+                                        <img src="${escAttr(imgUrl)}" alt="Rejection proof ${i + 1}" style="width: 68px; height: 52px; object-fit: cover; display: block;">
+                                    </a>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                ` : ''}
+
                 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
                     ${order.receipt_url ? `
                         <a href="${escAttr(order.receipt_url)}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3); text-decoration: none; color: #93c5fd; font-size: 0.82rem; font-weight: 600;">
@@ -2359,28 +2388,26 @@ window.renderOrdersList = function () {
                     ` : ''}
                     <div style="flex: 1; min-width: 240px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px;">
                         <input type="text" id="ord-key-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="License Key (Optional)" value="${escAttr(order.license_key || '')}">
-                        <input type="text" id="ord-note-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Admin Note for Customer (Optional)" value="${escAttr(order.admin_note || '')}">
+                        <input type="text" id="ord-note-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Admin Note / Reason for Customer" value="${escAttr(order.admin_note || '')}">
                     </div>
                 </div>
 
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
                     ${st !== 'approved' ? `
                         <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'approved')" class="btn-primary" style="width: auto; padding: 9px 16px; font-size: 0.84rem; background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399;">
-                            <i data-lucide="check-circle" style="width: 15px;"></i> Approve &amp; Unlock Download
+                            <i data-lucide="check-circle" style="width: 15px;"></i> Approve &amp; Email Customer
                         </button>
                     ` : `
                         <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'approved')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(52,211,153,0.45); color: #6ee7b7;">
-                            <i data-lucide="save" style="width: 15px;"></i> Update Key / Note
+                            <i data-lucide="save" style="width: 15px;"></i> Update Key / Note &amp; Re-email
                         </button>
                         <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'pending')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(251,191,36,0.45); color: #fcd34d;">
                             <i data-lucide="rotate-ccw" style="width: 15px;"></i> Revoke Access
                         </button>
                     `}
-                    ${st !== 'rejected' ? `
-                        <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'rejected')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(239,68,68,0.45); color: #fca5a5;">
-                            <i data-lucide="x-circle" style="width: 15px;"></i> Reject Order
-                        </button>
-                    ` : ''}
+                    <button type="button" onclick="openRejectOrderModal('${escAttr(order.id)}')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(239,68,68,0.45); color: #fca5a5;">
+                        <i data-lucide="x-circle" style="width: 15px;"></i> ${st === 'rejected' ? 'Edit Rejection &amp; Re-email' : 'Reject Order'}
+                    </button>
                     <button type="button" onclick="deleteOrder('${escAttr(order.id)}')" class="btn-outline" style="padding: 9px 12px; font-size: 0.82rem; border-color: rgba(239,68,68,0.3); color: var(--text-dim); margin-left: auto;" title="Delete Order">
                         <i data-lucide="trash-2" style="width: 15px;"></i>
                     </button>
@@ -2393,21 +2420,351 @@ window.renderOrdersList = function () {
 
 window.updateOrderStatus = async function (orderId, nextStatus) {
     if (!window.firebaseDb) return;
+    const orderObj = currentOrders.find(o => o.id === orderId) || { id: orderId };
     const licenseKey = (document.getElementById('ord-key-' + orderId)?.value || '').trim();
     const adminNote = (document.getElementById('ord-note-' + orderId)?.value || '').trim();
     const unlock = nextStatus === 'approved';
+    const nowIso = new Date().toISOString();
+
     try {
-        await window.firebaseDb.collection('orders').doc(orderId).update({
+        const updatePayload = {
             status: nextStatus,
             download_unlocked: unlock,
             license_key: licenseKey,
             admin_note: adminNote,
-            updated_at: new Date().toISOString()
-        });
-        showToast(unlock ? 'Order approved & download unlocked for customer!' : `Order updated to ${nextStatus}`, 'success');
+            updated_at: nowIso
+        };
+        if (unlock) {
+            updatePayload.approved_at = nowIso;
+        }
+        await window.firebaseDb.collection('orders').doc(orderId).update(updatePayload);
+
+        if (unlock && orderObj.user_email && window.NexdvSiteSections?.sendCustomerOrderStatusEmail) {
+            const emailRes = await window.NexdvSiteSections.sendCustomerOrderStatusEmail(
+                { ...orderObj, ...updatePayload },
+                'approved',
+                { license_key: licenseKey, admin_note: adminNote }
+            );
+            const customerEmailStatus = emailRes?.ok ? 'sent' : 'failed';
+            const customerEmailMsg = emailRes?.ok
+                ? `Customer email sent (${emailRes.provider || 'Gmail'})`
+                : (emailRes?.needsProvider
+                    ? 'Approved! Configure Google Apps Script URL above to auto-email customers.'
+                    : `Approved, but email note: ${emailRes?.message || 'Send failed'}`);
+
+            try {
+                await window.firebaseDb.collection('orders').doc(orderId).update({
+                    customer_email_status: customerEmailStatus,
+                    customer_email_status_msg: emailRes?.ok ? `Status email sent to ${orderObj.user_email}` : (emailRes?.message || 'Customer email not sent')
+                });
+            } catch (e) {}
+
+            showToast(
+                emailRes?.ok
+                    ? `Order approved, unlocked & email sent to ${orderObj.user_email}!`
+                    : customerEmailMsg,
+                emailRes?.ok ? 'success' : 'error'
+            );
+        } else {
+            showToast(unlock ? 'Order approved & download unlocked for customer!' : `Order updated to ${nextStatus}`, 'success');
+        }
         await loadOrders();
     } catch (err) {
         showToast('Failed to update order: ' + err.message, 'error');
+    }
+};
+
+let rejectOrderTargetId = null;
+let rejectOrderImagesState = [];
+
+function revokeRejectOrderPreviews() {
+    rejectOrderImagesState.forEach(item => {
+        if (item.type === 'file' && item.previewUrl && item.previewUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(item.previewUrl); } catch (e) {}
+        }
+    });
+}
+
+function renderRejectOrderImagesPreview() {
+    const grid = document.getElementById('reject-order-images-preview');
+    if (!grid) return;
+    if (rejectOrderImagesState.length === 0) {
+        grid.innerHTML = '<div style="font-size: 0.78rem; color: var(--text-dim);">No proof/explanation images attached yet.</div>';
+        return;
+    }
+    grid.innerHTML = rejectOrderImagesState.map((item, idx) => `
+        <div style="position: relative; width: 92px; height: 74px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(248,113,113,0.45); background: rgba(0,0,0,0.35);">
+            <img src="${escAttr(item.previewUrl)}" alt="Rejection proof ${idx + 1}" style="width: 100%; height: 100%; object-fit: cover; display: block;">
+            <button type="button" onclick="removeRejectOrderImage(${idx})" title="Remove image" style="position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(15,23,42,0.88); color: #fca5a5; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 800;">&times;</button>
+        </div>
+    `).join('');
+}
+
+window.openRejectOrderModal = function (orderId) {
+    const order = currentOrders.find(o => o.id === orderId);
+    if (!order) return;
+
+    rejectOrderTargetId = orderId;
+    revokeRejectOrderPreviews();
+    const existingImgs = Array.isArray(order.rejection_images) ? order.rejection_images : [];
+    rejectOrderImagesState = existingImgs.filter(Boolean).map(url => ({
+        type: 'url',
+        url,
+        previewUrl: url,
+        name: 'Existing image'
+    }));
+
+    const metaEl = document.getElementById('reject-order-meta');
+    if (metaEl) {
+        metaEl.textContent = `${order.software_title || 'Software'} (${order.package_name || 'Plan'}) • Customer: ${order.customer_name || 'User'} (${order.user_email || 'No email'})`;
+    }
+    const reasonEl = document.getElementById('reject-order-reason');
+    if (reasonEl) {
+        reasonEl.value = order.rejection_reason || document.getElementById('ord-note-' + orderId)?.value || order.admin_note || '';
+    }
+    const fileInput = document.getElementById('reject-order-images-input');
+    if (fileInput) fileInput.value = '';
+    const urlInput = document.getElementById('reject-order-image-url');
+    if (urlInput) urlInput.value = '';
+    const emailCb = document.getElementById('reject-order-send-email');
+    if (emailCb) emailCb.checked = true;
+
+    renderRejectOrderImagesPreview();
+    const modal = document.getElementById('reject-order-modal');
+    if (modal) {
+        animateOpenModal(modal);
+        if (window.lucide) lucide.createIcons();
+    }
+};
+
+window.closeRejectOrderModal = function () {
+    const modal = document.getElementById('reject-order-modal');
+    if (modal) animateCloseModal(modal);
+    revokeRejectOrderPreviews();
+    rejectOrderImagesState = [];
+    rejectOrderTargetId = null;
+};
+
+window.onRejectOrderFilesChange = function (input) {
+    const files = Array.from(input?.files || []);
+    if (!files.length) return;
+    files.forEach(file => {
+        if (!file.type.startsWith('image/')) return;
+        const previewUrl = URL.createObjectURL(file);
+        rejectOrderImagesState.push({ type: 'file', file, previewUrl, name: file.name });
+    });
+    input.value = '';
+    renderRejectOrderImagesPreview();
+};
+
+window.addRejectOrderImageUrl = function () {
+    const input = document.getElementById('reject-order-image-url');
+    const url = (input?.value || '').trim();
+    if (!url || !/^https?:\/\//i.test(url)) {
+        showToast('Please enter a valid http/https image URL.', 'error');
+        return;
+    }
+    rejectOrderImagesState.push({ type: 'url', url, previewUrl: url, name: 'External URL' });
+    if (input) input.value = '';
+    renderRejectOrderImagesPreview();
+};
+
+window.removeRejectOrderImage = function (idx) {
+    const item = rejectOrderImagesState[idx];
+    if (item && item.type === 'file' && item.previewUrl && item.previewUrl.startsWith('blob:')) {
+        try { URL.revokeObjectURL(item.previewUrl); } catch (e) {}
+    }
+    rejectOrderImagesState.splice(idx, 1);
+    renderRejectOrderImagesPreview();
+};
+
+window.confirmRejectOrder = async function () {
+    if (!window.firebaseDb || !rejectOrderTargetId) return;
+    const orderId = rejectOrderTargetId;
+    const orderObj = currentOrders.find(o => o.id === orderId) || { id: orderId };
+    const reason = (document.getElementById('reject-order-reason')?.value || '').trim();
+    const sendEmail = document.getElementById('reject-order-send-email')?.checked !== false;
+    const btn = document.getElementById('reject-order-confirm-btn');
+
+    if (!reason) {
+        showToast('Please enter a rejection reason so the customer knows why.', 'error');
+        document.getElementById('reject-order-reason')?.focus();
+        return;
+    }
+
+    const origBtnHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>Uploading Images &amp; Rejecting...</span>';
+    }
+
+    try {
+        const uploadedUrls = [];
+        for (const item of rejectOrderImagesState) {
+            if (item.type === 'url' && item.url) {
+                uploadedUrls.push(item.url);
+            } else if (item.type === 'file' && item.file) {
+                if (typeof window.uploadToImgBB !== 'function') {
+                    throw new Error('Image uploader is unavailable.');
+                }
+                const url = await window.uploadToImgBB(item.file);
+                if (url) uploadedUrls.push(url);
+            }
+        }
+
+        const nowIso = new Date().toISOString();
+        const updatePayload = {
+            status: 'rejected',
+            download_unlocked: false,
+            admin_note: reason,
+            rejection_reason: reason,
+            rejection_images: uploadedUrls,
+            rejected_at: nowIso,
+            updated_at: nowIso
+        };
+
+        await window.firebaseDb.collection('orders').doc(orderId).update(updatePayload);
+
+        let toastMsg = 'Order rejected with reason saved!';
+        let toastType = 'success';
+
+        if (sendEmail && orderObj.user_email && window.NexdvSiteSections?.sendCustomerOrderStatusEmail) {
+            const emailRes = await window.NexdvSiteSections.sendCustomerOrderStatusEmail(
+                { ...orderObj, ...updatePayload },
+                'rejected',
+                { admin_note: reason, rejection_reason: reason, rejection_images: uploadedUrls }
+            );
+            try {
+                await window.firebaseDb.collection('orders').doc(orderId).update({
+                    customer_email_status: emailRes?.ok ? 'sent' : 'failed',
+                    customer_email_status_msg: emailRes?.ok ? `Rejection email sent to ${orderObj.user_email}` : (emailRes?.message || 'Customer email not sent')
+                });
+            } catch (e) {}
+
+            if (emailRes?.ok) {
+                toastMsg = `Order rejected & detailed email sent to ${orderObj.user_email}!`;
+            } else {
+                toastType = 'error';
+                toastMsg = emailRes?.needsProvider
+                    ? 'Order rejected in database, but configure Google Apps Script URL above to send customer emails.'
+                    : `Order rejected, but email error: ${emailRes?.message || 'Failed'}`;
+            }
+        }
+
+        closeRejectOrderModal();
+        showToast(toastMsg, toastType);
+        await loadOrders();
+    } catch (err) {
+        showToast('Failed to reject order: ' + err.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origBtnHtml;
+            if (window.lucide) lucide.createIcons();
+        }
+    }
+};
+
+window.copyGoogleAppsScriptCode = async function () {
+    const code = `function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents || '{}');
+    var senderName = data.from_name || 'NexDV Solutions';
+    var replyTo = data.reply_to || 'info.nexdv@gmail.com';
+    var to = data.to || data.to_email || 'info.nexdv@gmail.com';
+    var subject = data.subject || (data.order ? ('New NexDV Order: ' + (data.order.software_title || 'Software')) : 'NexDV Solutions Notification');
+    var bodyText = data.message || '';
+    var htmlBody = '';
+
+    if (data.type === 'order_status_update' && data.order) {
+      var o = data.order;
+      var st = String(data.status || o.status || '').toLowerCase();
+      var isApproved = st === 'approved';
+      var accent = isApproved ? '#10b981' : '#ef4444';
+      var badge = isApproved ? 'ORDER APPROVED — DOWNLOAD UNLOCKED' : 'ORDER REJECTED — ACTION REQUIRED';
+      var rejImgs = Array.isArray(o.rejection_images) ? o.rejection_images : [];
+      var imgsHtml = '';
+      if (rejImgs.length > 0) {
+        imgsHtml = '<div style="margin-top:12px;"><strong style="color:#b91c1c;">Attached Proof / Reference Images:</strong><div style="margin-top:8px;">' +
+          rejImgs.map(function(u, i) {
+            return '<a href="' + esc(u) + '" target="_blank" style="display:inline-block;margin:0 8px 8px 0;border:1px solid #fecaca;border-radius:8px;overflow:hidden;"><img src="' + esc(u) + '" alt="Image ' + (i + 1) + '" style="width:140px;height:100px;object-fit:cover;display:block;"></a>';
+          }).join('') +
+          '</div></div>';
+      }
+      var noteText = o.rejection_reason || o.admin_note || '';
+      htmlBody = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;background:#ffffff;color:#0f172a;">' +
+        '<div style="background:#07090f;padding:20px 24px;color:#ffffff;">' +
+          '<div style="font-size:12px;letter-spacing:1.4px;font-weight:700;color:' + accent + ';">' + badge + '</div>' +
+          '<h2 style="margin:6px 0 0 0;font-size:20px;">' + esc(senderName) + '</h2>' +
+        '</div>' +
+        '<div style="padding:22px 24px;font-size:14px;line-height:1.6;">' +
+          '<p style="margin-top:0;">Hi <strong>' + esc(o.customer_name || 'Customer') + '</strong>,</p>' +
+          '<p>' + (isApproved
+            ? 'Your payment has been verified and your software download is now unlocked in your NexDV Account portal.'
+            : 'Unfortunately, your recent payment order could not be verified and has been marked as <strong>Rejected</strong>. Please review the details below.') + '</p>' +
+          '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin:16px 0;">' +
+            '<div><strong>Order ID:</strong> ' + esc(o.id) + '</div>' +
+            '<div><strong>Software:</strong> ' + esc(o.software_title) + ' — ' + esc(o.package_name) + ' (' + esc(o.billing_label) + ')</div>' +
+            '<div><strong>Amount Paid:</strong> ' + esc(o.amount_paid) + '</div>' +
+            '<div><strong>Payment Method:</strong> ' + esc(o.payment_method) + ' • ' + esc(o.bank_name) + '</div>' +
+            '<div><strong>Reference ID:</strong> ' + esc(o.payment_reference) + ' (Date: ' + esc(o.payment_date) + ')</div>' +
+            (o.license_key ? '<div><strong>License Key:</strong> <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;">' + esc(o.license_key) + '</code></div>' : '') +
+          '</div>' +
+          (noteText ? '<div style="background:' + (isApproved ? '#ecfdf5' : '#fef2f2') + ';border:1px solid ' + (isApproved ? '#a7f3d0' : '#fecaca') + ';border-radius:10px;padding:14px 16px;margin:16px 0;"><strong>' + (isApproved ? 'Admin Note:' : 'Rejection Reason:') + '</strong><div style="margin-top:6px;white-space:pre-wrap;">' + esc(noteText) + '</div>' + imgsHtml + '</div>' : imgsHtml) +
+          (data.account_url ? '<p style="margin:22px 0 6px 0;"><a href="' + esc(data.account_url) + '" style="display:inline-block;background:' + accent + ';color:#ffffff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:8px;">Open My Account &amp; Orders</a></p>' : '') +
+          '<p style="color:#64748b;font-size:12px;margin-top:20px;">Questions? Reply directly to ' + esc(replyTo) + '</p>' +
+        '</div>' +
+      '</div>';
+    } else if (data.order) {
+      var ord = data.order;
+      htmlBody = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;padding:20px;color:#0f172a;">' +
+        '<h2 style="margin-top:0;color:#1d4ed8;">New Software Order Submitted</h2>' +
+        '<p><strong>Order ID:</strong> ' + esc(ord.id) + '</p>' +
+        '<p><strong>Software / Plan:</strong> ' + esc(ord.software_title) + ' — ' + esc(ord.package_name) + ' (' + esc(ord.amount_paid) + ')</p>' +
+        '<p><strong>Customer:</strong> ' + esc(ord.customer_name) + ' (' + esc(ord.user_email) + ' / ' + esc(ord.phone) + ')</p>' +
+        '<p><strong>Payment:</strong> ' + esc(ord.payment_method) + ' • ' + esc(ord.bank_name) + ' • Ref: ' + esc(ord.payment_reference) + '</p>' +
+        (ord.receipt_url ? '<p><a href="' + esc(ord.receipt_url) + '">Open Payment Receipt Image</a></p>' : '') +
+      '</div>';
+    }
+
+    MailApp.sendEmail({
+      to: to,
+      name: senderName,
+      replyTo: replyTo,
+      subject: subject,
+      body: bodyText,
+      htmlBody: htmlBody || undefined
+    });
+
+    return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.message })).setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+
+    try {
+        await navigator.clipboard.writeText(code);
+        showToast('Google Apps Script code copied! Paste it at script.google.com under info.nexdv@gmail.com.', 'success');
+    } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            document.execCommand('copy');
+            showToast('Google Apps Script code copied!', 'success');
+        } catch (err) {
+            showToast('Copy failed — please copy from our instructions.', 'error');
+        }
+        document.body.removeChild(ta);
     }
 };
 
@@ -2525,6 +2882,40 @@ window.toggleCustomerSoftwareGrant = async function (uid, softwareId, shouldGran
     }
 };
 
+async function ensureAdminEmailRegistered(user) {
+    if (!user || !user.email || !window.firebaseDb || !window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+    const email = user.email.trim().toLowerCase();
+    try {
+        const currentSettings = await S.getOrderEmailSettings(true);
+        const list = Array.isArray(currentSettings.admin_emails) ? currentSettings.admin_emails : [];
+        if (!list.includes(email)) {
+            const nextList = Array.from(new Set([...list, email]));
+            await window.firebaseDb.collection('software').doc(S.ORDERS_CONFIG_DOC_ID).set({
+                title: 'Site Orders Notification Configuration',
+                type: 'site_config',
+                version: '1.0',
+                short_description: 'Order Email Settings',
+                description: JSON.stringify({
+                    notify_email: currentSettings.notify_email || 'info.nexdv@gmail.com',
+                    apps_script_url: currentSettings.apps_script_url || '',
+                    emailjs_service_id: currentSettings.emailjs_service_id || '',
+                    emailjs_template_id: currentSettings.emailjs_template_id || '',
+                    emailjs_public_key: currentSettings.emailjs_public_key || '',
+                    admin_emails: nextList
+                }),
+                updated_at: new Date().toISOString()
+            }, { merge: true });
+            await S.getOrderEmailSettings(true);
+        }
+        const custRef = window.firebaseDb.collection('customers').doc(user.uid);
+        const custSnap = await custRef.get();
+        if (custSnap.exists && custSnap.data().role !== 'admin') {
+            await custRef.set({ role: 'admin', updated_at: new Date().toISOString() }, { merge: true });
+        }
+    } catch (e) {}
+}
+
 // Authentication check & initial load
 if (window.firebaseAuth) {
     window.firebaseAuth.onAuthStateChanged(async (user) => {
@@ -2533,12 +2924,22 @@ if (window.firebaseAuth) {
         } else {
             if (window.firebaseDb) {
                 try {
-                    const custSnap = await window.firebaseDb.collection('customers').doc(user.uid).get();
-                    if (custSnap.exists && custSnap.data().role === 'customer') {
-                        await window.firebaseAuth.signOut();
-                        window.location.href = '../account.html';
-                        return;
+                    if (window.NexdvSiteSections?.checkIsAdminAccount) {
+                        const res = await window.NexdvSiteSections.checkIsAdminAccount(user);
+                        if (res.isCustomerOnly) {
+                            await window.firebaseAuth.signOut();
+                            window.location.href = '../account.html';
+                            return;
+                        }
+                    } else {
+                        const custSnap = await window.firebaseDb.collection('customers').doc(user.uid).get();
+                        if (custSnap.exists && custSnap.data().role === 'customer') {
+                            await window.firebaseAuth.signOut();
+                            window.location.href = '../account.html';
+                            return;
+                        }
                     }
+                    ensureAdminEmailRegistered(user);
                 } catch (e) {}
             }
             await loadSoftware();

@@ -202,15 +202,7 @@ function closeModalGallery() {
     }
 }
 
-// Close modal when clicking outside of it
-document.addEventListener('click', (e) => {
-    const modal = document.getElementById('gallery-modal');
-    if (modal && modal.classList.contains('active')) {
-        if (e.target === modal || e.target.classList.contains('modal-center-area')) {
-            closeModalGallery();
-        }
-    }
-});
+// Outside-click backdrop close intentionally disabled so modals stay open until explicitly closed via the X button.
 
 
 

@@ -772,11 +772,37 @@
                 <div id="nexdv-checkout-body"></div>
             </div>
         `;
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) closePricingCheckout();
-        });
+        // Backdrop outside-click intentionally disabled so form inputs / modals don't close accidentally.
         document.body.appendChild(modal);
         return modal;
+    }
+
+    function showSiteToast(message, type) {
+        if (typeof document === 'undefined') return;
+        let container = document.getElementById('nexdv-site-toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'nexdv-site-toast-container';
+            container.style.cssText = 'position: fixed; top: 24px; left: 50%; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; width: calc(100% - 32px); max-width: 460px; align-items: center;';
+            document.body.appendChild(container);
+        }
+        const isErr = type === 'error';
+        const toast = document.createElement('div');
+        toast.style.cssText = `pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 14px; background: rgba(11, 16, 28, 0.96); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid ${isErr ? 'rgba(248,113,113,0.55)' : 'rgba(52,211,153,0.55)'}; box-shadow: 0 18px 45px rgba(0,0,0,0.65); color: #fff; font-size: 0.9rem; font-weight: 600; opacity: 0; transform: translateY(-14px) scale(0.96); transition: all 0.32s cubic-bezier(0.16, 1, 0.3, 1);`;
+        toast.innerHTML = `<i data-lucide="${isErr ? 'alert-circle' : 'check-circle'}" style="width: 18px; height: 18px; color: ${isErr ? '#f87171' : '#34d399'}; flex-shrink: 0;"></i><span>${escapeSiteHtml(message)}</span>`;
+        container.appendChild(toast);
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                toast.style.opacity = '1';
+                toast.style.transform = 'translateY(0) scale(1)';
+            });
+        });
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(-10px) scale(0.96)';
+            setTimeout(() => toast.remove(), 340);
+        }, 4200);
     }
 
     let lockedScrollY = null;
@@ -868,9 +894,11 @@
         if (cachedEmailSettings && !forceRefresh) return cachedEmailSettings;
         const defaults = {
             notify_email: DEFAULT_ORDER_NOTIFY_EMAIL,
+            apps_script_url: '',
             emailjs_service_id: '',
             emailjs_template_id: '',
-            emailjs_public_key: ''
+            emailjs_public_key: '',
+            admin_emails: []
         };
         if (global.firebaseDb) {
             try {
@@ -881,9 +909,13 @@
                     if (parsed && typeof parsed === 'object') {
                         cachedEmailSettings = {
                             notify_email: String(parsed.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL).trim(),
+                            apps_script_url: String(parsed.apps_script_url || '').trim(),
                             emailjs_service_id: String(parsed.emailjs_service_id || '').trim(),
                             emailjs_template_id: String(parsed.emailjs_template_id || '').trim(),
-                            emailjs_public_key: String(parsed.emailjs_public_key || '').trim()
+                            emailjs_public_key: String(parsed.emailjs_public_key || '').trim(),
+                            admin_emails: Array.isArray(parsed.admin_emails)
+                                ? parsed.admin_emails.map(e => String(e || '').trim().toLowerCase()).filter(Boolean)
+                                : []
                         };
                         return cachedEmailSettings;
                     }
@@ -891,6 +923,41 @@
             } catch (e) {}
         }
         return defaults;
+    }
+
+    function isKnownAdminEmail(email, settings) {
+        const em = String(email || '').trim().toLowerCase();
+        if (!em || !settings) return false;
+        const adminList = Array.isArray(settings.admin_emails) ? settings.admin_emails : [];
+        if (adminList.includes(em)) return true;
+        const notifyEmail = String(settings.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL).trim().toLowerCase();
+        return Boolean(notifyEmail && em === notifyEmail);
+    }
+
+    async function checkIsAdminAccount(user) {
+        if (!user || !global.firebaseDb) return { isAdmin: false, isCustomerOnly: false };
+        try {
+            const [custSnap, settings] = await Promise.all([
+                global.firebaseDb.collection('customers').doc(user.uid).get(),
+                getOrderEmailSettings()
+            ]);
+            if (!custSnap.exists) return { isAdmin: true, isCustomerOnly: false };
+            const role = custSnap.data().role;
+            if (role === 'admin') return { isAdmin: true, isCustomerOnly: false };
+            if (isKnownAdminEmail(user.email, settings)) {
+                try {
+                    await global.firebaseDb.collection('customers').doc(user.uid).set({
+                        role: 'admin',
+                        updated_at: new Date().toISOString()
+                    }, { merge: true });
+                } catch (e) {}
+                return { isAdmin: true, isCustomerOnly: false };
+            }
+            if (role === 'customer') return { isAdmin: false, isCustomerOnly: true };
+            return { isAdmin: true, isCustomerOnly: false };
+        } catch (e) {
+            return { isAdmin: true, isCustomerOnly: false };
+        }
     }
 
     async function getOrderNotifyEmail() {
@@ -995,6 +1062,9 @@
         provider.setCustomParameters({ prompt: 'select_account' });
         let cred;
         try {
+            if (global.firebaseAuthPersistencePromise) {
+                await global.firebaseAuthPersistencePromise;
+            }
             cred = await global.firebaseAuth.signInWithPopup(provider);
         } catch (err) {
             const code = (err && err.code) || '';
@@ -1025,12 +1095,17 @@
         const now = new Date().toISOString();
         const opts = extra || {};
         try {
-            const existingSnap = await ref.get();
+            const [existingSnap, emailSettings] = await Promise.all([
+                ref.get(),
+                getOrderEmailSettings()
+            ]);
             const existing = existingSnap.exists ? existingSnap.data() : {};
-            const nextRole = existing.role === 'admin' ? 'admin' : 'customer';
+            const userEmail = (user.email || existing.email || '').trim().toLowerCase();
+            const keepAdmin = existing.role === 'admin' || isKnownAdminEmail(userEmail, emailSettings);
+            const nextRole = keepAdmin ? 'admin' : 'customer';
             const payload = {
                 uid: user.uid,
-                email: (user.email || existing.email || '').toLowerCase(),
+                email: userEmail,
                 display_name: opts.display_name !== undefined ? opts.display_name : (existing.display_name || user.displayName || ''),
                 phone: opts.phone !== undefined ? opts.phone : (existing.phone || ''),
                 business_name: opts.business_name !== undefined ? opts.business_name : (existing.business_name || ''),
@@ -1111,9 +1186,10 @@
     async function sendOrderEmailNotification(orderData) {
         const settings = await getOrderEmailSettings(true);
         const targetEmail = settings.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL;
+        const isTest = !orderData || !orderData.id || String(orderData.id).startsWith('TEST-');
 
         const saveEmailDiag = async (status, msg) => {
-            if (orderData && orderData.id && global.firebaseDb) {
+            if (!isTest && orderData && orderData.id && global.firebaseDb) {
                 try {
                     await global.firebaseDb.collection('orders').doc(orderData.id).update({
                         email_status: status,
@@ -1123,9 +1199,36 @@
             }
         };
 
+        const fetchWithTimeout = (url, options, timeoutMs) => {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 6500) : null;
+            return fetch(url, ctrl ? { ...options, signal: ctrl.signal } : options)
+                .finally(() => { if (timer) clearTimeout(timer); });
+        };
+
         try {
+            if (settings.apps_script_url) {
+                await fetchWithTimeout(settings.apps_script_url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        type: 'new_order',
+                        to: targetEmail,
+                        to_email: targetEmail,
+                        from_name: 'NexDV Solutions',
+                        reply_to: targetEmail,
+                        subject: `New NexDV Order: ${orderData.software_title || 'Software'} (${orderData.package_name || 'Plan'})`,
+                        message: `Order ID: ${orderData.id || ''}\nSoftware: ${orderData.software_title || ''} (${orderData.package_name || ''})\nAmount: ${orderData.amount_paid || ''}\nCustomer: ${orderData.customer_name || ''} (${orderData.user_email || ''})\nRef: ${orderData.payment_reference || ''}`,
+                        order: orderData
+                    })
+                }, 6500);
+                await saveEmailDiag('sent', `Sent via Google Apps Script to ${targetEmail}`);
+                return { ok: true, provider: 'apps_script', message: `Email sent directly to ${targetEmail} (Primary Inbox)` };
+            }
+
             if (settings.emailjs_service_id && settings.emailjs_template_id && settings.emailjs_public_key) {
-                const ejRes = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+                const ejRes = await fetchWithTimeout('https://api.emailjs.com/api/v1.0/email/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1151,7 +1254,7 @@
                             submitted_at: orderData.created_at || ''
                         }
                     })
-                });
+                }, 6500);
                 if (!ejRes.ok) {
                     const txt = await ejRes.text();
                     await saveEmailDiag('failed', `EmailJS HTTP ${ejRes.status}: ${txt}`);
@@ -1172,6 +1275,7 @@
                 _subject: `New NexDV Order: ${orderData.software_title} (${orderData.package_name})`,
                 _template: 'table',
                 _captcha: 'false',
+                _replyto: orderData.user_email || targetEmail,
                 Order_ID: orderData.id || 'Pending',
                 Software: orderData.software_title,
                 Package: `${orderData.package_name} (${orderData.package_badge || 'PLAN'})`,
@@ -1188,14 +1292,14 @@
                 Payment_Receipt_URL: orderData.receipt_url || 'Uploaded',
                 Submitted_At: orderData.created_at
             };
-            const res = await fetch(endpoint, {
+            const res = await fetchWithTimeout(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                 body: JSON.stringify(payload)
-            });
+            }, 6500);
             const json = await res.json().catch(() => ({}));
             const ok = res.ok && (json.success === true || json.success === 'true');
-            const detail = json.message || (ok ? `Sent via FormSubmit to ${targetEmail}` : `HTTP ${res.status}`);
+            const detail = json.message || (ok ? `Sent via FormSubmit to ${targetEmail} (check Spam or whitelist formsubmit.co)` : `HTTP ${res.status}`);
             await saveEmailDiag(ok ? 'sent' : 'needs_activation_or_domain', detail);
             return { ok, provider: 'formsubmit', message: detail };
         } catch (err) {
@@ -1205,7 +1309,107 @@
         }
     }
 
-    let checkoutAuthMode = 'login';
+    async function sendCustomerOrderStatusEmail(orderData, status, extra) {
+        const settings = await getOrderEmailSettings(true);
+        const fromEmail = settings.notify_email || DEFAULT_ORDER_NOTIFY_EMAIL;
+        const customerEmail = String((orderData && orderData.user_email) || '').trim();
+        if (!customerEmail) {
+            return { ok: false, message: 'Customer email is missing on this order.' };
+        }
+        const info = extra || {};
+        const rejectionReason = info.rejection_reason || (orderData && orderData.rejection_reason) || '';
+        const adminNote = info.admin_note !== undefined ? info.admin_note : ((orderData && orderData.admin_note) || '');
+        const licenseKey = info.license_key !== undefined ? info.license_key : ((orderData && orderData.license_key) || '');
+        const rejectionImages = Array.isArray(info.rejection_images)
+            ? info.rejection_images
+            : (Array.isArray(orderData && orderData.rejection_images) ? orderData.rejection_images : []);
+        const siteBaseUrl = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.protocol !== 'file:')
+            ? window.location.origin
+            : 'https://nexdv.gleeze.com';
+
+        const fetchWithTimeout = (url, options, timeoutMs) => {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 7000) : null;
+            return fetch(url, ctrl ? { ...options, signal: ctrl.signal } : options)
+                .finally(() => { if (timer) clearTimeout(timer); });
+        };
+
+        try {
+            if (settings.apps_script_url) {
+                await fetchWithTimeout(settings.apps_script_url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        type: 'order_status_update',
+                        to_email: customerEmail,
+                        from_name: 'NexDV Solutions',
+                        reply_to: fromEmail,
+                        status: status,
+                        account_url: `${siteBaseUrl}/account.html#orders`,
+                        order: {
+                            ...orderData,
+                            status,
+                            license_key: licenseKey,
+                            admin_note: adminNote,
+                            rejection_reason: rejectionReason,
+                            rejection_images: rejectionImages
+                        }
+                    })
+                }, 7000);
+                return { ok: true, provider: 'apps_script', message: `Status email sent from NexDV Solutions (${fromEmail}) to ${customerEmail}` };
+            }
+
+            if (settings.emailjs_service_id && settings.emailjs_template_id && settings.emailjs_public_key) {
+                const ejRes = await fetchWithTimeout('https://api.emailjs.com/api/v1.0/email/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        service_id: settings.emailjs_service_id,
+                        template_id: settings.emailjs_template_id,
+                        user_id: settings.emailjs_public_key,
+                        template_params: {
+                            to_email: customerEmail,
+                            reply_to: fromEmail,
+                            from_name: 'NexDV Solutions',
+                            status: String(status || '').toUpperCase(),
+                            order_id: (orderData && orderData.id) || '',
+                            software_title: (orderData && orderData.software_title) || '',
+                            package_name: `${(orderData && orderData.package_name) || ''} (${(orderData && orderData.package_badge) || 'PLAN'})`,
+                            billing_label: (orderData && orderData.billing_label) || '',
+                            amount_paid: (orderData && orderData.amount_paid) || '',
+                            customer_name: (orderData && orderData.customer_name) || '',
+                            user_email: customerEmail,
+                            phone: (orderData && orderData.phone) || '',
+                            payment_method: (orderData && orderData.payment_method) || '',
+                            bank_name: (orderData && orderData.bank_name) || '',
+                            sender_name: (orderData && orderData.sender_name) || '',
+                            payment_date: (orderData && orderData.payment_date) || '',
+                            payment_reference: (orderData && orderData.payment_reference) || '',
+                            receipt_url: (orderData && orderData.receipt_url) || '',
+                            license_key: licenseKey,
+                            admin_note: rejectionReason || adminNote || '',
+                            rejection_images: rejectionImages.join('\n'),
+                            account_url: `${siteBaseUrl}/account.html#orders`
+                        }
+                    })
+                }, 7000);
+                if (!ejRes.ok) {
+                    const txt = await ejRes.text();
+                    return { ok: false, provider: 'emailjs', message: txt || `HTTP ${ejRes.status}` };
+                }
+                return { ok: true, provider: 'emailjs', message: `Status email sent to ${customerEmail}` };
+            }
+
+            return {
+                ok: false,
+                needsProvider: true,
+                message: 'Order status updated in database! To auto-email customers from info.nexdv@gmail.com, paste your Google Apps Script URL (or EmailJS) in Orders -> Primary Inbox Setup.'
+            };
+        } catch (err) {
+            return { ok: false, message: err.message || 'Customer email failed.' };
+        }
+    }
 
     function renderCheckoutAuthGateHtml() {
         const isLogin = checkoutAuthMode === 'login';
@@ -1314,6 +1518,9 @@
             if (errEl) errEl.style.display = 'none';
 
             try {
+                if (global.firebaseAuthPersistencePromise) {
+                    await global.firebaseAuthPersistencePromise;
+                }
                 let cred;
                 if (checkoutAuthMode === 'login') {
                     cred = await global.firebaseAuth.signInWithEmailAndPassword(email, password);
@@ -1447,19 +1654,55 @@
                 </div>
             `;
 
-            const pendingNotice = accessState.pendingOrder ? `
-                <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <span style="font-size: 0.82rem; color: #fde68a;">You already have a <strong>Pending</strong> order for ${escapeSiteHtml(ctx.title)}.</span>
-                    <a href="account.html" style="font-size: 0.8rem; color: #fbbf24; font-weight: 700; text-decoration: underline;">Track Order &rarr;</a>
-                </div>
-            ` : '';
-
             if (!accessState.loggedIn) {
                 paymentOrAccessHtml = amountInstructionBox + renderCheckoutAuthGateHtml();
+            } else if (accessState.pendingOrder) {
+                const po = accessState.pendingOrder;
+                const poDate = po.created_at ? new Date(po.created_at).toLocaleString() : 'Recently';
+                paymentOrAccessHtml = `
+                    <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(251, 191, 36, 0.42); border-radius: 16px; padding: 20px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+                            <div style="display: inline-flex; align-items: center; gap: 8px; color: #fcd34d; font-weight: 700; font-size: 0.96rem;">
+                                <i data-lucide="clock" style="width: 18px; height: 18px;"></i>
+                                <span>Order Already Submitted — Pending Verification</span>
+                            </div>
+                            <span style="font-size: 0.72rem; color: #93c5fd;">${escapeSiteHtml(preEmail)}</span>
+                        </div>
+                        <p style="margin: 0 0 14px; font-size: 0.85rem; color: #fde68a; line-height: 1.5;">
+                            You already have a pending payment order for <strong>${escapeSiteHtml(ctx.title)}</strong>. Once Admin verifies your payment, download access will unlock automatically.
+                        </p>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); font-size: 0.82rem; margin-bottom: 16px;">
+                            <div><span style="color: var(--text-dim); font-size: 0.72rem; display: block;">Package</span><strong style="color: #fff;">${escapeSiteHtml(po.package_name || '')} (${escapeSiteHtml(po.billing_label || '')})</strong></div>
+                            <div><span style="color: var(--text-dim); font-size: 0.72rem; display: block;">Amount Paid</span><strong style="color: #34d399;">${escapeSiteHtml(po.amount_paid || '')}</strong></div>
+                            <div><span style="color: var(--text-dim); font-size: 0.72rem; display: block;">Reference ID</span><strong style="color: #93c5fd; font-family: monospace;">${escapeSiteHtml(po.payment_reference || '')}</strong></div>
+                            <div><span style="color: var(--text-dim); font-size: 0.72rem; display: block;">Submitted</span><span style="color: #cbd5e1;">${escapeSiteHtml(poDate)}</span></div>
+                        </div>
+                        <div class="nexdv-checkout-actions">
+                            <a href="account.html#orders" class="btn-primary" style="flex: 1; justify-content: center; padding: 12px 18px;">
+                                <i data-lucide="package-search" style="width: 16px;"></i> Track Order in My Account
+                            </a>
+                            <a href="${escapeSiteHtml(whatsappHref)}" target="_blank" rel="noopener" class="btn-outline" style="flex: 1; justify-content: center; padding: 12px 18px; border-color: rgba(16,185,129,0.5); color: #34d399;">
+                                <i data-lucide="message-circle" style="width: 16px;"></i> Contact via WhatsApp
+                            </a>
+                        </div>
+                    </div>
+                `;
             } else {
+                const rej = accessState.rejectedOrder;
+                const rejReasonText = (rej && (rej.rejection_reason || rej.admin_note)) || '';
+                const rejImgs = (rej && Array.isArray(rej.rejection_images)) ? rej.rejection_images : [];
+                const rejImgsHtml = rejImgs.length > 0
+                    ? `<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">${rejImgs.map((u, i) => `<a href="${escapeSiteHtml(u)}" target="_blank" rel="noopener" style="display: inline-block; border-radius: 8px; overflow: hidden; border: 1px solid rgba(248,113,113,0.45);"><img src="${escapeSiteHtml(u)}" alt="Reason ${i + 1}" style="width: 58px; height: 58px; object-fit: cover; display: block;"></a>`).join('')}</div>`
+                    : '';
+                const rejectedNotice = rej ? `
+                    <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(248, 113, 113, 0.4); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 0.82rem; color: #fecaca;">
+                        <div><strong>Previous Order Rejected</strong>${rejReasonText ? ': ' + escapeSiteHtml(rejReasonText) : '.'} You can submit a corrected payment order below.</div>
+                        ${rejImgsHtml}
+                    </div>
+                ` : '';
                 paymentOrAccessHtml = `
                     ${amountInstructionBox}
-                    ${pendingNotice}
+                    ${rejectedNotice}
                     <form id="nexdv-order-form" style="display: flex; flex-direction: column; gap: 11px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <div style="font-size: 0.88rem; font-weight: 700; color: #fff;">Submit Payment Details (All Required)</div>
@@ -1670,22 +1913,24 @@
                     };
 
                     const docRef = await global.firebaseDb.collection('orders').add(orderPayload);
-                    await upsertCustomerProfile(currentUser, { display_name: name, phone: phone });
-                    const emailResult = await sendOrderEmailNotification({ id: docRef.id, ...orderPayload });
-
-                    if (statusEl) {
-                        statusEl.style.display = 'block';
-                        statusEl.style.color = '#34d399';
-                        const extraNote = emailResult && !emailResult.ok && emailResult.message
-                            ? `<div style="margin-top:6px; font-size:0.78rem; color:#fde68a;">Email notice: ${escapeSiteHtml(emailResult.message)}</div>`
-                            : '';
-                        statusEl.innerHTML = `Order submitted! Track verification status in <a href="account.html" style="color:#6ee7b7; text-decoration:underline; font-weight:700;">My Account &rarr;</a>${extraNote}`;
+                    // Only save missing phone if profile has none; never overwrite user's account display_name or photo
+                    if (!accessState.profile || !accessState.profile.phone) {
+                        await upsertCustomerProfile(currentUser, {
+                            phone: (accessState.profile && accessState.profile.phone) || phone
+                        });
                     }
-                    orderForm.reset();
-                    const prev = document.getElementById('nexdv-order-receipt-preview');
-                    const lbl = document.getElementById('nexdv-order-receipt-label');
-                    if (prev) prev.style.display = 'none';
-                    if (lbl) lbl.textContent = 'Tap to upload payment receipt / screenshot *';
+
+                    const emailPromise = sendOrderEmailNotification({ id: docRef.id, ...orderPayload });
+                    await Promise.race([
+                        emailPromise,
+                        new Promise(resolve => setTimeout(resolve, 2500))
+                    ]);
+
+                    closePricingCheckout();
+                    showSiteToast('Order submitted successfully! Redirecting to order tracking...', 'success');
+                    setTimeout(() => {
+                        window.location.href = 'account.html#orders';
+                    }, 1100);
                 } catch (err) {
                     showErr('Submission failed: ' + (err.message || 'Please try again.'));
                 } finally {
@@ -1893,13 +2138,43 @@
             }
         }
 
+        const AUTH_CACHE_KEY = 'nexdv_cached_auth_v1';
+        const readCachedAuth = () => {
+            try {
+                const raw = localStorage.getItem(AUTH_CACHE_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) { return null; }
+        };
+        const writeCachedAuth = (user, profile) => {
+            try {
+                if (!user) {
+                    localStorage.removeItem(AUTH_CACHE_KEY);
+                    return;
+                }
+                localStorage.setItem(AUTH_CACHE_KEY, JSON.stringify({
+                    user: {
+                        uid: user.uid,
+                        email: user.email || '',
+                        displayName: user.displayName || '',
+                        photoURL: user.photoURL || ''
+                    },
+                    profile: profile ? {
+                        display_name: profile.display_name || '',
+                        photo_url: profile.photo_url || '',
+                        email: profile.email || ''
+                    } : null
+                }));
+            } catch (e) {}
+        };
+
         let pill = document.getElementById('nexdv-nav-account-pill');
         if (!pill) {
             pill = document.createElement('a');
             pill.id = 'nexdv-nav-account-pill';
             pill.href = 'account.html';
             pill.className = 'nexdv-nav-account-btn';
-            renderNavAvatarContent(pill, null, null);
+            const cached = readCachedAuth();
+            renderNavAvatarContent(pill, cached && cached.user ? cached.user : null, cached ? cached.profile : null);
             rightGroup.appendChild(pill);
         }
 
@@ -1914,14 +2189,21 @@
 
         global.__nexdvRefreshNavAvatar = (user, profile) => {
             renderNavAvatarContent(pill, user, profile);
+            writeCachedAuth(user, profile);
         };
 
         if (global.firebaseAuth) {
             global.firebaseAuth.onAuthStateChanged(async (user) => {
-                renderNavAvatarContent(pill, user, null);
-                if (user) {
+                if (!user) {
+                    writeCachedAuth(null, null);
+                    renderNavAvatarContent(pill, null, null);
+                } else {
+                    const prev = readCachedAuth();
+                    const prevProf = (prev && prev.user && prev.user.uid === user.uid) ? prev.profile : null;
+                    renderNavAvatarContent(pill, user, prevProf);
                     const profile = await getCurrentCustomerProfile(user);
-                    renderNavAvatarContent(pill, user, profile);
+                    renderNavAvatarContent(pill, user, profile || prevProf);
+                    writeCachedAuth(user, profile || prevProf);
                 }
 
                 if (global.__nexdvLastDownloadRenderOpts && global.__nexdvLastDownloadRenderOpts.btnContainer) {
@@ -1971,11 +2253,14 @@
         getOrderNotifyEmail,
         getCurrentCustomerProfile,
         upsertCustomerProfile,
+        checkIsAdminAccount,
         fetchUserOrders,
         checkUserSoftwareAccess,
         sendOrderEmailNotification,
+        sendCustomerOrderStatusEmail,
         getEmailAvatarUrl,
         resolveUserAvatar,
-        signInWithGoogleCustomer
+        signInWithGoogleCustomer,
+        showSiteToast
     };
 })(window);
