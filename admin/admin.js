@@ -2350,6 +2350,16 @@ async function loadOrders() {
         currentOrders = rows;
         renderOrdersList();
         if (currentCustomers.length > 0) renderUsersList();
+
+        const params = new URLSearchParams(window.location.search);
+        const targetOrderId = params.get('orderId');
+        if (targetOrderId) {
+            const cardEl = document.getElementById('ord-card-' + targetOrderId);
+            if (cardEl) {
+                cardEl.style.boxShadow = '0 0 0 2px #34d399, 0 18px 45px rgba(16,185,129,0.28)';
+                cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
     } catch (err) {
         console.error('Error loading orders:', err);
     }
@@ -2402,7 +2412,7 @@ window.renderOrdersList = function () {
         const rejImgs = Array.isArray(order.rejection_images) ? order.rejection_images : [];
 
         return `
-            <div class="glass-card" style="padding: 22px; border-radius: 18px; border: 1px solid ${st === 'approved' ? 'rgba(52,211,153,0.35)' : (st === 'rejected' ? 'rgba(248,113,113,0.35)' : 'rgba(251,191,36,0.35)')}; display: flex; flex-direction: column; gap: 14px;">
+            <div id="ord-card-${escAttr(order.id)}" class="glass-card" style="padding: 22px; border-radius: 18px; border: 1px solid ${st === 'approved' ? 'rgba(52,211,153,0.35)' : (st === 'rejected' ? 'rgba(248,113,113,0.35)' : 'rgba(251,191,36,0.35)')}; display: flex; flex-direction: column; gap: 14px;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
                     <div>
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
@@ -2466,6 +2476,11 @@ window.renderOrdersList = function () {
                     <button type="button" onclick="openRejectOrderModal('${escAttr(order.id)}')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(239,68,68,0.45); color: #fca5a5;">
                         <i data-lucide="x-circle" style="width: 15px;"></i> ${st === 'rejected' ? 'Edit Rejection &amp; Re-email' : 'Reject Order'}
                     </button>
+                    ${order.phone ? `
+                        <button type="button" onclick="notifyOrderCustomerWhatsApp('${escAttr(order.id)}')" class="btn-outline" style="padding: 9px 14px; font-size: 0.84rem; border-color: rgba(34,197,94,0.45); color: #86efac;">
+                            <i data-lucide="message-circle" style="width: 15px;"></i> WhatsApp Customer
+                        </button>
+                    ` : ''}
                     <button type="button" onclick="deleteOrder('${escAttr(order.id)}')" class="btn-outline" style="padding: 9px 12px; font-size: 0.82rem; border-color: rgba(239,68,68,0.3); color: var(--text-dim); margin-left: auto;" title="Delete Order">
                         <i data-lucide="trash-2" style="width: 15px;"></i>
                     </button>
@@ -2474,6 +2489,32 @@ window.renderOrdersList = function () {
         `;
     }).join('');
     if (window.lucide) lucide.createIcons();
+};
+
+window.notifyOrderCustomerWhatsApp = function (orderId) {
+    const order = currentOrders.find(o => o.id === orderId);
+    if (!order || !order.phone) return;
+    let digits = String(order.phone).replace(/[^0-9]/g, '');
+    if (digits.startsWith('0')) digits = '94' + digits.slice(1);
+    const st = (order.status || 'pending').toLowerCase();
+    const lines = [
+        `Hi ${order.customer_name || 'Customer'},`,
+        `Regarding your ${order.software_title || 'NexDV Software'} (${order.package_name || 'Plan'}) order (${order.id}):`
+    ];
+    if (st === 'approved') {
+        lines.push(`Status: APPROVED - Your download is now unlocked!`);
+        if (order.license_key) lines.push(`License Key: ${order.license_key}`);
+        if (order.admin_note) lines.push(`Note: ${order.admin_note}`);
+    } else if (st === 'rejected') {
+        lines.push(`Status: REJECTED`);
+        if (order.rejection_reason || order.admin_note) {
+            lines.push(`Reason: ${order.rejection_reason || order.admin_note}`);
+        }
+    } else {
+        lines.push(`Status: Pending verification`);
+    }
+    lines.push(`Check details & downloads: https://nexdv.gleeze.com/account.html#orders`);
+    window.open(`https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
 };
 
 window.updateOrderStatus = async function (orderId, nextStatus) {
@@ -2730,6 +2771,13 @@ window.copyGoogleAppsScriptCode = async function () {
   });
 }
 
+function row(label, valHtml) {
+  return '<tr>' +
+    '<td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;font-weight:700;width:36%;vertical-align:top;">' + esc(label) + '</td>' +
+    '<td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-size:13px;vertical-align:top;">' + valHtml + '</td>' +
+  '</tr>';
+}
+
 function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents || '{}');
@@ -2738,58 +2786,93 @@ function doPost(e) {
     var to = data.to || data.to_email || 'info.nexdv@gmail.com';
     var subject = data.subject || (data.type === 'order_status_update' && data.order
       ? ('NexDV Solutions: ' + (String(data.status || data.order.status || '').toLowerCase() === 'approved' ? 'Order Approved' : 'Order Update') + ' - ' + (data.order.software_title || 'Software'))
-      : (data.order ? ('NexDV Order: ' + (data.order.software_title || 'Software')) : 'NexDV Solutions Notification'));
+      : (data.order ? ('New NexDV Order: ' + (data.order.software_title || 'Software')) : 'NexDV Solutions Notification'));
     var bodyText = data.message || '';
     var htmlBody = '';
+
+    var mailAttachments = [];
 
     if (data.type === 'order_status_update' && data.order) {
       var o = data.order;
       var st = String(data.status || o.status || '').toLowerCase();
       var isApproved = st === 'approved';
-      var accent = isApproved ? '#10b981' : '#ef4444';
-      var badge = isApproved ? 'Order Approved — Download Unlocked' : 'Order Update — Verification Failed';
+      var accent = isApproved ? '#059669' : '#dc2626';
+      var headingText = isApproved ? 'Your order is ready' : 'Update regarding your order';
       var rejImgs = Array.isArray(o.rejection_images) ? o.rejection_images : [];
       var imgsHtml = '';
       if (rejImgs.length > 0) {
-        imgsHtml = '<div style="margin-top:12px;"><strong style="color:#b91c1c;">Attached Proof / Reference Images:</strong><div style="margin-top:8px;">' +
+        rejImgs.forEach(function(u, idx) {
+          try {
+            var resp = UrlFetchApp.fetch(u, { muteHttpExceptions: true });
+            if (resp.getResponseCode() === 200) {
+              mailAttachments.push(resp.getBlob().setName('proof-' + (idx + 1) + '.png'));
+            }
+          } catch (imgErr) {}
+        });
+        imgsHtml = '<div style="margin-top:10px;font-size:13px;color:#475569;"><strong>Attached reference images:</strong> ' +
           rejImgs.map(function(u, i) {
-            return '<a href="' + esc(u) + '" target="_blank" style="display:inline-block;margin:0 8px 8px 0;border:1px solid #fecaca;border-radius:8px;overflow:hidden;"><img src="' + esc(u) + '" alt="Image ' + (i + 1) + '" style="width:140px;height:100px;object-fit:cover;display:block;"></a>';
+            return '<a href="' + esc(u) + '" style="color:#2563eb;margin-right:10px;">Image ' + (i + 1) + '</a>';
           }).join('') +
-          '</div></div>';
+          '</div>';
       }
       var noteText = o.rejection_reason || o.admin_note || '';
-      htmlBody = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;background:#ffffff;color:#0f172a;">' +
-        '<div style="background:#07090f;padding:20px 24px;color:#ffffff;">' +
-          '<div style="font-size:12px;letter-spacing:1.4px;font-weight:700;color:' + accent + ';">' + badge + '</div>' +
-          '<h2 style="margin:6px 0 0 0;font-size:20px;">' + esc(senderName) + '</h2>' +
-        '</div>' +
-        '<div style="padding:22px 24px;font-size:14px;line-height:1.6;">' +
-          '<p style="margin-top:0;">Hi <strong>' + esc(o.customer_name || 'Customer') + '</strong>,</p>' +
-          '<p>' + (isApproved
-            ? 'Your payment has been verified and your software download is now unlocked in your NexDV Account portal.'
-            : 'Unfortunately, your recent payment order could not be verified and has been marked as <strong>Rejected</strong>. Please review the details below.') + '</p>' +
-          '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin:16px 0;">' +
-            '<div><strong>Order ID:</strong> ' + esc(o.id) + '</div>' +
-            '<div><strong>Software:</strong> ' + esc(o.software_title) + ' — ' + esc(o.package_name) + ' (' + esc(o.billing_label) + ')</div>' +
-            '<div><strong>Amount Paid:</strong> ' + esc(o.amount_paid) + '</div>' +
-            '<div><strong>Payment Method:</strong> ' + esc(o.payment_method) + ' • ' + esc(o.bank_name) + '</div>' +
-            '<div><strong>Reference ID:</strong> ' + esc(o.payment_reference) + ' (Date: ' + esc(o.payment_date) + ')</div>' +
-            (o.license_key ? '<div><strong>License Key:</strong> <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;">' + esc(o.license_key) + '</code></div>' : '') +
-          '</div>' +
-          (noteText ? '<div style="background:' + (isApproved ? '#ecfdf5' : '#fef2f2') + ';border:1px solid ' + (isApproved ? '#a7f3d0' : '#fecaca') + ';border-radius:10px;padding:14px 16px;margin:16px 0;"><strong>' + (isApproved ? 'Admin Note:' : 'Rejection Reason:') + '</strong><div style="margin-top:6px;white-space:pre-wrap;">' + esc(noteText) + '</div>' + imgsHtml + '</div>' : imgsHtml) +
-          (data.account_url ? '<p style="margin:22px 0 6px 0;"><a href="' + esc(data.account_url) + '" style="display:inline-block;background:' + accent + ';color:#ffffff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:8px;">Open My Account &amp; Orders</a></p>' : '') +
-          '<p style="color:#64748b;font-size:12px;margin-top:20px;">Questions? Reply directly to ' + esc(replyTo) + '</p>' +
-        '</div>' +
+      var custRows = '' +
+        row('Order ID', esc(o.id)) +
+        row('Software', esc(o.software_title) + ' (' + esc(o.package_name) + ' - ' + esc(o.billing_label) + ')') +
+        row('Amount', esc(o.amount_paid)) +
+        row('Method', esc(o.payment_method) + ' - ' + esc(o.bank_name)) +
+        row('Reference ID', esc(o.payment_reference) + ' (' + esc(o.payment_date) + ')') +
+        (o.license_key ? row('License Key', '<strong>' + esc(o.license_key) + '</strong>') : '');
+
+      htmlBody = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;color:#0f172a;font-size:14px;line-height:1.6;">' +
+        '<p style="margin-top:0;">Hi ' + esc(o.customer_name || 'Customer') + ',</p>' +
+        '<p><strong style="color:' + accent + ';">' + esc(headingText) + '.</strong> ' + (isApproved
+          ? 'Thank you for your order with NexDV Solutions. Your software access is now active in your account.'
+          : 'We could not complete verification for this order yet. Please check the details below and resubmit when ready.') + '</p>' +
+        '<table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;margin:14px 0;">' + custRows + '</table>' +
+        (noteText ? '<div style="background:#f8fafc;border-left:4px solid ' + accent + ';padding:12px 14px;margin:14px 0;"><strong>' + (isApproved ? 'Note:' : 'Reason:') + '</strong><div style="margin-top:4px;white-space:pre-wrap;">' + esc(noteText) + '</div>' + imgsHtml + '</div>' : imgsHtml) +
+        (data.account_url ? '<p style="margin:18px 0 8px 0;">Open your account &amp; orders here: <a href="' + esc(data.account_url) + '" style="color:#2563eb;font-weight:700;">' + esc(data.account_url) + '</a></p>' : '') +
+        '<p style="color:#64748b;font-size:13px;margin-top:18px;">Best regards,<br>' + esc(senderName) + '<br>' + esc(replyTo) + '</p>' +
       '</div>';
     } else if (data.order) {
       var ord = data.order;
-      htmlBody = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;padding:20px;color:#0f172a;">' +
-        '<h2 style="margin-top:0;color:#1d4ed8;">New Software Order Submitted</h2>' +
-        '<p><strong>Order ID:</strong> ' + esc(ord.id) + '</p>' +
-        '<p><strong>Software / Plan:</strong> ' + esc(ord.software_title) + ' — ' + esc(ord.package_name) + ' (' + esc(ord.amount_paid) + ')</p>' +
-        '<p><strong>Customer:</strong> ' + esc(ord.customer_name) + ' (' + esc(ord.user_email) + ' / ' + esc(ord.phone) + ')</p>' +
-        '<p><strong>Payment:</strong> ' + esc(ord.payment_method) + ' • ' + esc(ord.bank_name) + ' • Ref: ' + esc(ord.payment_reference) + '</p>' +
-        (ord.receipt_url ? '<p><a href="' + esc(ord.receipt_url) + '">Open Payment Receipt Image</a></p>' : '') +
+      var adminUrl = data.admin_orders_url || ('https://nexdv.gleeze.com/admin/dashboard.html?tab=orders&orderId=' + encodeURIComponent(ord.id || ''));
+      var digitsPhone = String(ord.phone || '').replace(/[^0-9]/g, '');
+      var waUrl = digitsPhone ? ('https://wa.me/' + digitsPhone) : '';
+      var receiptIsImg = Boolean(ord.receipt_url && /\\.(png|jpe?g|webp|gif)(\\?|$)|ibb\\.co/i.test(String(ord.receipt_url)));
+
+      var ordRows = '' +
+        row('Order ID', '<code>' + esc(ord.id || 'Pending') + '</code>') +
+        row('Software &amp; Plan', '<strong>' + esc(ord.software_title) + '</strong> &mdash; ' + esc(ord.package_name) + ' (' + esc(ord.package_badge || 'PLAN') + ')') +
+        row('Billing &amp; Amount', '<strong style="color:#059669;font-size:15px;">' + esc(ord.amount_paid) + '</strong> (' + esc(ord.billing_label || 'One-Time') + ')') +
+        row('Customer Name', '<strong>' + esc(ord.customer_name) + '</strong>') +
+        row('Logged-in Email', '<a href="mailto:' + esc(ord.user_email) + '" style="color:#2563eb;">' + esc(ord.user_email) + '</a>') +
+        row('WhatsApp / Phone', esc(ord.phone)) +
+        row('Payment Method', '<strong>' + esc(ord.payment_method) + '</strong>') +
+        row('Bank / Payment App', esc(ord.bank_name) + ' &bull; Sender: ' + esc(ord.sender_name)) +
+        row('Reference / Tx ID', '<code style="background:#eff6ff;color:#1d4ed8;padding:3px 8px;border-radius:4px;font-weight:700;">' + esc(ord.payment_reference) + '</code>') +
+        row('Payment Date', esc(ord.payment_date)) +
+        row('Submitted At', esc(ord.created_at || 'Just now'));
+
+      htmlBody = '<div style="font-family:Arial,sans-serif;max-width:650px;margin:0 auto;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;background:#ffffff;color:#0f172a;">' +
+        '<div style="background:linear-gradient(135deg,#07090f,#0f172a);padding:22px 24px;color:#ffffff;">' +
+          '<div style="font-size:11px;letter-spacing:1.4px;font-weight:700;color:#34d399;text-transform:uppercase;">NEW ORDER PENDING VERIFICATION</div>' +
+          '<h2 style="margin:6px 0 0 0;font-size:20px;">' + esc(ord.software_title || 'NexDV Software') + ' &mdash; ' + esc(ord.amount_paid || '') + '</h2>' +
+        '</div>' +
+        '<div style="padding:22px 24px;font-size:14px;line-height:1.55;">' +
+          '<table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;margin-bottom:18px;">' + ordRows + '</table>' +
+          (ord.receipt_url
+            ? '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:18px;">' +
+                '<div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;">PAYMENT RECEIPT / SLIP</div>' +
+                (receiptIsImg ? '<a href="' + esc(ord.receipt_url) + '" target="_blank"><img src="' + esc(ord.receipt_url) + '" alt="Receipt" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid #cbd5e1;display:block;margin-bottom:10px;"></a>' : '') +
+                '<a href="' + esc(ord.receipt_url) + '" target="_blank" style="color:#2563eb;font-weight:700;text-decoration:none;">Open Full Receipt Image &rarr;</a>' +
+              '</div>'
+            : '') +
+          '<div style="margin-top:20px;">' +
+            '<a href="' + esc(adminUrl) + '" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:9px;margin:0 10px 10px 0;">Approve / Review Order in Admin &rarr;</a>' +
+            (waUrl ? '<a href="' + esc(waUrl) + '" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:9px;margin:0 0 10px 0;">Chat on WhatsApp</a>' : '') +
+          '</div>' +
+        '</div>' +
       '</div>';
     }
 
@@ -2798,17 +2881,20 @@ function doPost(e) {
       replyTo: replyTo
     };
     if (htmlBody) mailOpts.htmlBody = htmlBody;
+    if (mailAttachments.length > 0) mailOpts.attachments = mailAttachments;
 
     try {
       GmailApp.sendEmail(to, subject, bodyText || 'NexDV Solutions Notification', mailOpts);
     } catch (gmailErr) {
+      if (htmlBody) mailOpts.htmlBody = htmlBody;
       MailApp.sendEmail({
         to: to,
         name: senderName,
         replyTo: replyTo,
         subject: subject,
         body: bodyText || 'NexDV Solutions Notification',
-        htmlBody: htmlBody || undefined
+        htmlBody: htmlBody || undefined,
+        attachments: mailAttachments.length > 0 ? mailAttachments : undefined
       });
     }
 
@@ -3020,6 +3106,8 @@ if (window.firebaseAuth) {
             loadCustomers();
             loadFooterSettings();
             loadAboutSettings();
+            const initTab = new URLSearchParams(window.location.search).get('tab');
+            if (initTab) switchTab(initTab);
         }
     });
 } else {
@@ -3031,4 +3119,6 @@ if (window.firebaseAuth) {
     loadOrderSettings();
     loadFooterSettings();
     loadAboutSettings();
+    const initTab = new URLSearchParams(window.location.search).get('tab');
+    if (initTab) switchTab(initTab);
 }

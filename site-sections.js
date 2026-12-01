@@ -1252,6 +1252,12 @@
 
         try {
             if (settings.apps_script_url) {
+                const siteBaseUrl = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.protocol !== 'file:')
+                    ? window.location.origin
+                    : 'https://nexdv.gleeze.com';
+                const orderIdEnc = encodeURIComponent(orderData.id || '');
+                const adminOrdersUrl = `${siteBaseUrl}/admin/dashboard.html?tab=orders${orderIdEnc ? `&orderId=${orderIdEnc}` : ''}`;
+
                 await fetchWithTimeout(settings.apps_script_url, {
                     method: 'POST',
                     mode: 'no-cors',
@@ -1261,9 +1267,10 @@
                         to: targetEmail,
                         to_email: targetEmail,
                         from_name: 'NexDV Solutions',
-                        reply_to: targetEmail,
-                        subject: `New NexDV Order: ${orderData.software_title || 'Software'} (${orderData.package_name || 'Plan'})`,
-                        message: `Order ID: ${orderData.id || ''}\nSoftware: ${orderData.software_title || ''} (${orderData.package_name || ''})\nAmount: ${orderData.amount_paid || ''}\nCustomer: ${orderData.customer_name || ''} (${orderData.user_email || ''})\nRef: ${orderData.payment_reference || ''}`,
+                        reply_to: orderData.user_email || targetEmail,
+                        admin_orders_url: adminOrdersUrl,
+                        subject: `New NexDV Order: ${orderData.software_title || 'Software'} (${orderData.package_name || 'Plan'}) - ${orderData.amount_paid || ''}`.trim(),
+                        message: `New Software Order Received\nOrder ID: ${orderData.id || ''}\nSoftware: ${orderData.software_title || ''} (${orderData.package_name || ''})\nBilling: ${orderData.billing_label || ''}\nAmount: ${orderData.amount_paid || ''}\nCustomer: ${orderData.customer_name || ''}\nEmail: ${orderData.user_email || ''}\nPhone: ${orderData.phone || ''}\nPayment: ${orderData.payment_method || ''} | Bank: ${orderData.bank_name || ''} | Sender: ${orderData.sender_name || ''}\nPayment Date: ${orderData.payment_date || ''}\nReference: ${orderData.payment_reference || ''}\nReceipt: ${orderData.receipt_url || ''}\n\nOpen & Approve: ${adminOrdersUrl}`,
                         order: orderData
                     })
                 }, 6500);
@@ -1403,8 +1410,8 @@
                         from_name: 'NexDV Solutions',
                         reply_to: fromEmail,
                         subject: isApproved
-                            ? `NexDV Solutions: Your ${swName} order is approved`
-                            : `NexDV Solutions: Action required for your ${swName} order`,
+                            ? `Your ${swName} order is ready - NexDV Solutions`
+                            : `Update on your ${swName} order - NexDV Solutions`,
                         message: plainMsg,
                         status: status,
                         account_url: `${siteBaseUrl}/account.html#orders`,
