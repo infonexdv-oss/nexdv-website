@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Account &amp; Orders | NexDV</title>
+    <link rel="stylesheet" href="index.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="icon" href="https://i.ibb.co/qLVD2YWg/d7bf73944e81.png" type="image/png">
+    <style>
+        .acc-shell {
+            padding: 135px 0 80px;
+            min-height: 75vh;
+        }
+        .acc-card {
+            background: linear-gradient(165deg, rgba(16, 22, 36, 0.88), rgba(9, 12, 22, 0.94));
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 22px;
+            padding: 32px;
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        .acc-tabs {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+        }
+        .acc-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+            gap: 14px;
+            margin-bottom: 26px;
+        }
+        .acc-stat-box {
+            padding: 18px 20px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .acc-order-card {
+            padding: 20px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .acc-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+        }
+        .acc-status-pill.is-pending {
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            color: #fcd34d;
+        }
+        .acc-status-pill.is-approved {
+            background: rgba(16, 185, 129, 0.16);
+            border: 1px solid rgba(52, 211, 153, 0.48);
+            color: #6ee7b7;
+        }
+        .acc-status-pill.is-rejected {
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.45);
+            color: #fca5a5;
+        }
+        .acc-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+            gap: 10px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            font-size: 0.83rem;
+        }
+        @media (max-width: 768px) {
+            .acc-shell { padding: 112px 0 56px; }
+            .acc-card { padding: 20px 16px; border-radius: 18px; }
+            .acc-order-card { padding: 16px; }
+            .acc-head-bar { flex-direction: column; align-items: flex-start !important; }
+        }
+    </style>
+</head>
+<body>
+    <nav id="navbar">
+        <a href="index.html" class="logo-group">
+            <img src="https://i.ibb.co/qLVD2YWg/d7bf73944e81.png" alt="NexDV Logo">
+        </a>
+        <button class="menu-toggle" id="menu-toggle">
+            <i data-lucide="menu"></i>
+        </button>
+        <ul class="nav-links" id="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="pc.html">PC Software</a></li>
+            <li><a href="mobile.html">Mobile Apps</a></li>
+            <li><a href="about.html">About</a></li>
+        </ul>
+        <a href="pc.html" class="nav-btn">Explore Software</a>
+    </nav>
+
+    <main class="acc-shell">
+        <div class="container" style="max-width: 960px;">
+            <div id="acc-loading" class="acc-card text-center" style="padding: 50px 20px;">
+                <p style="color: var(--text-dim); margin: 0;">Checking your account session...</p>
+            </div>
+
+            <!-- Signed-Out View -->
+            <div id="acc-auth-view" class="acc-card" style="display: none; max-width: 500px; margin: 0 auto;">
+                <div class="text-center" style="margin-bottom: 24px;">
+                    <div class="badge" style="margin-bottom: 10px;">NexDV Customer Portal</div>
+                    <h1 id="acc-auth-heading" style="font-size: 1.9rem; margin-bottom: 8px;">Sign In to Your Account</h1>
+                    <p id="acc-auth-sub" style="color: var(--text-dim); font-size: 0.9rem; margin: 0;">Sign in with your email to purchase software, track order verification, and access unlocked downloads.</p>
+                </div>
+
+                <div class="acc-tabs" style="margin-bottom: 20px;">
+                    <button type="button" id="acc-tab-login" class="pc-filter-pill active" style="flex: 1;" onclick="setAccountAuthMode('login')">Sign In</button>
+                    <button type="button" id="acc-tab-register" class="pc-filter-pill" style="flex: 1;" onclick="setAccountAuthMode('register')">Create Account</button>
+                </div>
+
+                <form id="acc-auth-form" style="display: flex; flex-direction: column; gap: 14px;">
+                    <div id="acc-reg-fields" style="display: none; flex-direction: column; gap: 12px;">
+                        <div>
+                            <label class="nexdv-chk-label">Full Name *</label>
+                            <input type="text" id="acc-in-name" class="nexdv-chk-input" placeholder="e.g. Kasun Perera">
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px;">
+                            <div>
+                                <label class="nexdv-chk-label">WhatsApp / Phone *</label>
+                                <input type="tel" id="acc-in-phone" class="nexdv-chk-input" placeholder="+94 7X XXX XXXX">
+                            </div>
+                            <div>
+                                <label class="nexdv-chk-label">Business Name (Optional)</label>
+                                <input type="text" id="acc-in-business" class="nexdv-chk-input" placeholder="Shop or Company">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="nexdv-chk-label">Email Address *</label>
+                        <input type="email" id="acc-in-email" required class="nexdv-chk-input" placeholder="you@example.com">
+                    </div>
+
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                            <label class="nexdv-chk-label" style="margin: 0;">Password *</label>
+                            <button type="button" id="acc-forgot-btn" onclick="sendAccountPasswordReset()" style="background: none; border: none; color: #93c5fd; font-size: 0.76rem; cursor: pointer; padding: 0;">Forgot password?</button>
+                        </div>
+                        <input type="password" id="acc-in-password" required minlength="6" class="nexdv-chk-input" placeholder="Minimum 6 characters">
+                    </div>
+
+                    <button type="submit" id="acc-auth-submit" class="btn-primary" style="width: 100%; justify-content: center; padding: 13px; margin-top: 4px;">
+                        <i data-lucide="log-in" style="width: 17px;"></i> <span>Sign In</span>
+                    </button>
+                    <div class="nexdv-auth-divider"><span>or</span></div>
+                    <button type="button" id="acc-google-btn" onclick="signInCustomerWithGoogle()" class="nexdv-google-btn">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24z"/>
+                            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                        </svg>
+                        <span>Continue with Google</span>
+                    </button>
+                    <p id="acc-auth-msg" style="display: none; text-align: center; font-size: 0.85rem; margin: 4px 0 0;"></p>
+                </form>
+            </div>
+
+            <!-- Signed-In Dashboard View -->
+            <div id="acc-dashboard-view" style="display: none; flex-direction: column; gap: 22px;">
+                <div class="acc-card acc-head-bar" style="display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 16px;">
+                        <label for="acc-avatar-file" title="Click to upload profile photo" style="cursor: pointer; position: relative; width: 60px; height: 60px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(52,211,153,0.6); flex-shrink: 0; background: linear-gradient(135deg, #2563eb, #10b981); display: flex; align-items: center; justify-content: center;">
+                            <div id="acc-dash-avatar" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 800; color: #fff;">U</div>
+                        </label>
+                        <input type="file" id="acc-avatar-file" accept="image/*" style="display: none;" onchange="uploadCustomerAvatar(this)">
+                        <div>
+                            <h1 id="acc-dash-name" style="font-size: 1.45rem; margin: 0 0 4px;">Welcome</h1>
+                            <div id="acc-dash-email" style="color: #93c5fd; font-size: 0.88rem;"></div>
+                            <label for="acc-avatar-file" style="font-size: 0.74rem; color: var(--text-dim); cursor: pointer; display: inline-block; margin-top: 4px;">Click photo to update avatar</label>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="pc.html" class="btn-outline" style="padding: 9px 16px; font-size: 0.85rem;"><i data-lucide="monitor" style="width: 15px;"></i> Browse Software</a>
+                        <button type="button" onclick="logoutCustomerAccount()" class="btn-outline" style="padding: 9px 16px; font-size: 0.85rem; border-color: rgba(239,68,68,0.45); color: #fca5a5;"><i data-lucide="log-out" style="width: 15px;"></i> Sign Out</button>
+                    </div>
+                </div>
+
+                <div class="acc-stats-grid">
+                    <div class="acc-stat-box">
+                        <div style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 4px;">Total Orders</div>
+                        <div id="acc-stat-total" style="font-size: 1.65rem; font-weight: 800; color: #fff;">0</div>
+                    </div>
+                    <div class="acc-stat-box">
+                        <div style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 4px;">Approved &amp; Unlocked</div>
+                        <div id="acc-stat-approved" style="font-size: 1.65rem; font-weight: 800; color: #34d399;">0</div>
+                    </div>
+                    <div class="acc-stat-box">
+                        <div style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 4px;">Pending Verification</div>
+                        <div id="acc-stat-pending" style="font-size: 1.65rem; font-weight: 800; color: #fbbf24;">0</div>
+                    </div>
+                </div>
+
+                <div class="acc-tabs">
+                    <button type="button" id="acc-panel-btn-orders" class="pc-filter-pill active" onclick="switchAccountPanel('orders')">Orders &amp; Downloads</button>
+                    <button type="button" id="acc-panel-btn-profile" class="pc-filter-pill" onclick="switchAccountPanel('profile')">Account Details</button>
+                </div>
+
+                <div id="acc-panel-orders" class="acc-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px;">
+                        <h2 style="font-size: 1.25rem; margin: 0;">Order Tracking &amp; Software Access</h2>
+                        <button type="button" onclick="refreshCustomerPortal()" class="btn-outline" style="padding: 7px 14px; font-size: 0.8rem;"><i data-lucide="refresh-cw" style="width: 14px;"></i> Refresh</button>
+                    </div>
+                    <div id="acc-direct-grants-wrap" style="margin-bottom: 18px;"></div>
+                    <div id="acc-orders-list" style="display: flex; flex-direction: column; gap: 16px;"></div>
+                </div>
+
+                <div id="acc-panel-profile" class="acc-card" style="display: none;">
+                    <h2 style="font-size: 1.25rem; margin: 0 0 18px;">Manage Account Details</h2>
+                    <form id="acc-profile-form" style="display: flex; flex-direction: column; gap: 14px; max-width: 620px;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px;">
+                            <div>
+                                <label class="nexdv-chk-label">Full Name *</label>
+                                <input type="text" id="acc-prof-name" required class="nexdv-chk-input">
+                            </div>
+                            <div>
+                                <label class="nexdv-chk-label">Email Address</label>
+                                <input type="email" id="acc-prof-email" readonly class="nexdv-chk-input" style="opacity: 0.75;">
+                            </div>
+                            <div>
+                                <label class="nexdv-chk-label">WhatsApp / Phone Number *</label>
+                                <input type="tel" id="acc-prof-phone" required class="nexdv-chk-input">
+                            </div>
+                            <div>
+                                <label class="nexdv-chk-label">Business / Company Name</label>
+                                <input type="text" id="acc-prof-business" class="nexdv-chk-input">
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+                            <button type="submit" id="acc-prof-save" class="btn-primary" style="padding: 11px 22px;"><i data-lucide="save" style="width: 16px;"></i> Save Profile</button>
+                            <button type="button" onclick="sendAccountPasswordReset(true)" class="btn-outline" style="padding: 11px 18px;"><i data-lucide="key-round" style="width: 16px;"></i> Send Password Reset Email</button>
+                        </div>
+                        <p id="acc-prof-status" style="display: none; font-size: 0.85rem; margin: 4px 0 0;"></p>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer style="border-top: 1px solid var(--border); background: var(--bg-deep);"></footer>
+
+    <a href="https://wa.me/94787354843" target="_blank" class="fab-whatsapp">
+        <i data-lucide="message-circle"></i>
+    </a>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="site-sections.js"></script>
+    <script src="script.js"></script>
+    <script src="account.js"></script>
+</body>
+</html>

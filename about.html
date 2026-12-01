@@ -38,10 +38,15 @@
         }
         
         @media (max-width: 768px) {
-            .founder-card { flex-direction: column; text-align: center; }
+            .founder-card { flex-direction: column; text-align: center; padding: 28px 20px !important; gap: 28px !important; }
             .founder-info { text-align: center !important; }
+            #about-founder-name { font-size: 1.75rem !important; }
+            .animated-border img { width: 150px !important; height: 150px !important; }
             .founder-actions { justify-content: center; }
-            .values-grid { grid-template-columns: 1fr !important; }
+            .values-grid { grid-template-columns: 1fr !important; gap: 20px !important; }
+            .value-card { padding: 26px 20px !important; }
+            #contact .glass-card { padding: 26px 18px !important; }
+            #about-footprint-stats { flex-wrap: wrap; gap: 20px !important; }
         }
     </style>
     <style>
@@ -91,9 +96,9 @@
 
     <!-- Hero Section -->
     <header class="hero" style="min-height: 50vh; padding-top: 150px; padding-bottom: 20px;">
-        <div class="badge reveal">Our Story</div>
-        <h1 class="reveal">Engineering the <span class="text-gradient-primary">Digital Future</span></h1>
-        <p class="reveal" style="max-width: 700px; margin: 0 auto;">We are NexDV. A team of elite developers pushing the boundaries of software architecture to deliver unparalleled digital experiences.</p>
+        <div id="about-hero-badge" class="badge reveal">Our Story</div>
+        <h1 class="reveal"><span id="about-hero-title">Engineering the</span> <span id="about-hero-highlight" class="text-gradient-primary">Digital Future</span></h1>
+        <p id="about-hero-subtitle" class="reveal" style="max-width: 700px; margin: 0 auto;">We are NexDV. A team of elite developers pushing the boundaries of software architecture to deliver unparalleled digital experiences.</p>
     </header>
 
     <!-- Founder Section -->
@@ -103,17 +108,17 @@
                 
                 <div class="founder-image-wrapper" style="flex-shrink: 0; position: relative; margin: 0 auto;">
                     <div style="position: absolute; inset: -15px; background: linear-gradient(135deg, var(--primary), var(--accent)); border-radius: 50%; filter: blur(25px); opacity: 0.4; z-index: 1;"></div>
-                    <div class="animated-border"><img src="assets/My img.jpg" alt="Asanka Chandima" style="width: 210px; height: 210px; object-fit: cover; position: relative; z-index: 2;"></div>
+                    <div class="animated-border"><img id="about-founder-img" src="assets/My img.jpg" alt="Asanka Chandima" style="width: 210px; height: 210px; object-fit: cover; position: relative; z-index: 2;"></div>
                 </div>
                 
                 <div class="founder-info" style="flex: 1; max-width: 700px; text-align: left;">
-                    <div class="badge" style="margin-bottom: 15px; display: inline-block;">Co-Founder & Lead Engineer</div>
-                    <h3 style="font-size: 2.4rem; margin-bottom: 15px; color: #fff;">Asanka Chandima</h3>
-                    <p style="color: var(--text-dim); margin-bottom: 30px; font-size: 1.05rem; line-height: 1.7;">
+                    <div id="about-founder-badge" class="badge" style="margin-bottom: 15px; display: inline-block;">Co-Founder & Lead Engineer</div>
+                    <h3 id="about-founder-name" style="font-size: 2.4rem; margin-bottom: 15px; color: #fff;">Asanka Chandima</h3>
+                    <p id="about-founder-bio" style="color: var(--text-dim); margin-bottom: 30px; font-size: 1.05rem; line-height: 1.7;">
                         The driving architectural visionary behind the NexDV ecosystem. With a profound passion for complex problem-solving and modern software design, Asanka leads our engineering efforts to build high-performance, robust, and infinitely scalable digital infrastructure that powers the modern enterprise.
                     </p>
                     
-                    <div class="founder-actions" style="display: flex; flex-wrap: wrap; gap: 15px;">
+                    <div id="about-founder-actions" class="founder-actions" style="display: flex; flex-wrap: wrap; gap: 15px;">
                         <a href="https://www.facebook.com/asanka.chandima.39" target="_blank" class="btn-outline" style="padding: 12px 25px; border-radius: 30px; display: flex; align-items: center; gap: 10px; border-color: rgba(255,255,255,0.2);">
                             <!-- Facebook Official Blue SVG -->
                             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="var(--text-dim)"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
@@ -138,11 +143,11 @@
     <section style="padding: 60px 0; background: rgba(0,0,0,0.2);">
         <div class="container">
             <div style="text-align: center; margin-bottom: 60px;" class="reveal">
-                <h2 style="font-size: 2.5rem; margin-bottom: 15px;">The NexDV <span class="text-gradient-primary">Philosophy</span></h2>
-                <p style="color: var(--text-dim); max-width: 600px; margin: 0 auto;">We don't just write code. We architect solutions. Discover what drives our engineering excellence.</p>
+                <h2 style="font-size: 2.5rem; margin-bottom: 15px;"><span id="about-philosophy-title">The NexDV</span> <span id="about-philosophy-highlight" class="text-gradient-primary">Philosophy</span></h2>
+                <p id="about-philosophy-subtitle" style="color: var(--text-dim); max-width: 600px; margin: 0 auto;">We don't just write code. We architect solutions. Discover what drives our engineering excellence.</p>
             </div>
             
-            <div class="values-grid reveal" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px;">
+            <div id="about-values-grid" class="values-grid reveal" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px;">
                 <!-- Value 1 -->
                 <div class="value-card">
                     <div class="value-icon"><i data-lucide="cpu" style="width: 30px; height: 30px;"></i></div>
@@ -170,11 +175,11 @@
         <div class="container">
             <div class="grid-2" style="align-items: center; gap: 60px;">
                 <div class="reveal-left">
-                    <h2 style="font-size: 2.2rem; margin-bottom: 20px;">Transforming Ideas into <br><span class="text-gradient-primary">Digital Reality</span></h2>
-                    <p style="color: var(--text-dim); margin-bottom: 20px; line-height: 1.7;">At NexDV, our journey began with a simple vision: to bridge the gap between heavy, enterprise-grade capabilities and consumer-friendly design. Over the years, we have built a powerful ecosystem of PC and Android applications.</p>
-                    <p style="color: var(--text-dim); margin-bottom: 30px; line-height: 1.7;">From our flagship Rupix PRO suite to our everyday utilities like Riya Mithuru and HelpMate, every line of code we write is optimized to empower our users, streamline workflows, and redefine what modern software can achieve.</p>
+                    <h2 style="font-size: 2.2rem; margin-bottom: 20px;"><span id="about-mission-title">Transforming Ideas into</span> <br><span id="about-mission-highlight" class="text-gradient-primary">Digital Reality</span></h2>
+                    <p id="about-mission-p1" style="color: var(--text-dim); margin-bottom: 20px; line-height: 1.7;">At NexDV, our journey began with a simple vision: to bridge the gap between heavy, enterprise-grade capabilities and consumer-friendly design. Over the years, we have built a powerful ecosystem of PC and Android applications.</p>
+                    <p id="about-mission-p2" style="color: var(--text-dim); margin-bottom: 30px; line-height: 1.7;">From our flagship Rupix PRO suite to our everyday utilities like Riya Mithuru and HelpMate, every line of code we write is optimized to empower our users, streamline workflows, and redefine what modern software can achieve.</p>
                     
-                    <ul style="list-style: none; padding: 0; display: flex; flex-direction: column; gap: 15px;">
+                    <ul id="about-mission-points" style="list-style: none; padding: 0; display: flex; flex-direction: column; gap: 15px;">
                         <li style="display: flex; align-items: center; gap: 10px; color: #fff;">
                             <i data-lucide="check-circle" style="color: var(--primary); width: 20px;"></i> 100% Native Code Optimization
                         </li>
@@ -191,12 +196,12 @@
                     <div style="position: absolute; top: -50px; right: -50px; width: 150px; height: 150px; background: var(--primary); filter: blur(80px); opacity: 0.3;"></div>
                     <div style="position: absolute; bottom: -50px; left: -50px; width: 150px; height: 150px; background: var(--accent); filter: blur(80px); opacity: 0.3;"></div>
                     
-                    <h3 style="margin-bottom: 20px; text-align: center;">Our Global Footprint</h3>
-                    <div style="display: flex; justify-content: center; margin-bottom: 30px;">
+                    <h3 id="about-footprint-title" style="margin-bottom: 20px; text-align: center;">Our Global Footprint</h3>
+                    <div id="about-footprint-visual" style="display: flex; justify-content: center; margin-bottom: 30px;">
                         <i data-lucide="globe" style="width: 80px; height: 80px; color: rgba(255,255,255,0.8);"></i>
                     </div>
-                    <p style="text-align: center; color: var(--text-dim); margin-bottom: 20px;">Our software is trusted by professionals globally, providing the infrastructure needed for next-generation task management and digital creation.</p>
-                    <div style="display: flex; justify-content: center; gap: 30px;">
+                    <p id="about-footprint-desc" style="text-align: center; color: var(--text-dim); margin-bottom: 20px;">Our software is trusted by professionals globally, providing the infrastructure needed for next-generation task management and digital creation.</p>
+                    <div id="about-footprint-stats" style="display: flex; justify-content: center; gap: 30px;">
                         <div style="text-align: center;">
                             <h4 style="font-size: 2rem; color: var(--primary);">6+</h4>
                             <span style="font-size: 0.85rem; color: var(--text-dim);">Products</span>
@@ -219,9 +224,9 @@
     <section id="contact" style="padding: 60px 0; background: var(--bg-card); border-top: 1px solid var(--border);">
         <div class="container">
             <div class="text-center reveal" style="margin-bottom: 40px;">
-                <div class="badge">Get in Touch</div>
-                <h2>Contact Our Team</h2>
-                <p style="color: var(--text-dim); max-width: 600px; margin: 20px auto 0;">Have a question about our software or need custom solutions? Send us a message.</p>
+                <div id="about-contact-badge" class="badge">Get in Touch</div>
+                <h2 id="about-contact-title">Contact Our Team</h2>
+                <p id="about-contact-subtitle" style="color: var(--text-dim); max-width: 600px; margin: 20px auto 0;">Have a question about our software or need custom solutions? Send us a message.</p>
             </div>
             
             <div class="glass-card reveal" style="max-width: 600px; margin: 0 auto; padding: 40px;">
@@ -250,15 +255,15 @@
     <section class="reveal" style="padding: 40px 0 30px 0; background: linear-gradient(90deg, rgba(59, 130, 246, 0.05), rgba(139, 92, 246, 0.05)); border-top: 1px solid rgba(255,255,255,0.02); border-bottom: 1px solid rgba(255,255,255,0.02);">
         <div class="container" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 30px;">
             <div style="flex: 1; min-width: 300px;">
-                <div class="badge" style="margin-bottom: 15px; background: rgba(24, 119, 242, 0.1); color: #1877F2; border-color: rgba(24, 119, 242, 0.2);">Official Community</div>
+                <div id="about-cta-badge" class="badge" style="margin-bottom: 15px; background: rgba(24, 119, 242, 0.1); color: #1877F2; border-color: rgba(24, 119, 242, 0.2);">Official Community</div>
                 <h3 style="font-size: 2rem; margin-bottom: 10px; color: #fff;">
-                    Stay Updated with <span class="text-gradient-primary">NexDV</span>
+                    <span id="about-cta-title">Stay Updated with</span> <span id="about-cta-highlight" class="text-gradient-primary">NexDV</span>
                 </h3>
-                <p style="color: var(--text-dim); font-size: 1.05rem; max-width: 600px; line-height: 1.6;">Want to see the latest updates, upcoming software releases, and news from our development team? Follow our official Facebook page!</p>
+                <p id="about-cta-desc" style="color: var(--text-dim); font-size: 1.05rem; max-width: 600px; line-height: 1.6;">Want to see the latest updates, upcoming software releases, and news from our development team? Follow our official Facebook page!</p>
             </div>
-            <a href="https://www.facebook.com/nexdv" target="_blank" class="btn-primary btn-fb" style="padding: 16px 35px; border-radius: 30px; display: flex; align-items: center; gap: 12px; font-weight: 600;">
+            <a id="about-cta-btn" href="https://www.facebook.com/nexdv" target="_blank" class="btn-primary btn-fb" style="padding: 16px 35px; border-radius: 30px; display: flex; align-items: center; gap: 12px; font-weight: 600;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-                Join Official Facebook
+                <span id="about-cta-btn-text">Join Official Facebook</span>
             </a>
         </div>
     </section>
@@ -319,6 +324,7 @@
         </div>
     </footer>
 
+    <script src="site-sections.js"></script>
     <script src="script.js"></script>
     <script>
         // Make sure icons re-render since we are replacing entire page content

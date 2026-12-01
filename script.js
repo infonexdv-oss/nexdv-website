@@ -135,8 +135,12 @@ function openModalGallery(btn, galleryId, appName) {
         
         // Open Modal
         modal.classList.add('active');
-        document.body.classList.add('no-scroll');
-        document.documentElement.classList.add('no-scroll');
+        if (window.NexdvSiteSections?.setPageScrollLock) {
+            window.NexdvSiteSections.setPageScrollLock(true);
+        } else {
+            document.body.classList.add('no-scroll');
+            document.documentElement.classList.add('no-scroll');
+        }
         
         if(typeof lucide !== 'undefined') lucide.createIcons();
     }
@@ -189,8 +193,12 @@ function closeModalGallery() {
     const modal = document.getElementById('gallery-modal');
     if (modal) {
         modal.classList.remove('active');
-        document.body.classList.remove('no-scroll');
-        document.documentElement.classList.remove('no-scroll');
+        if (window.NexdvSiteSections?.setPageScrollLock) {
+            window.NexdvSiteSections.setPageScrollLock(false);
+        } else {
+            document.body.classList.remove('no-scroll');
+            document.documentElement.classList.remove('no-scroll');
+        }
     }
 }
 
@@ -236,6 +244,441 @@ function showComingSoon(event) {
     }, 3000);
 }
 
+function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function parseSoftwareDescription(rawDesc) {
+    const defaults = {
+        description: typeof rawDesc === 'string' ? rawDesc : '',
+        features: [],
+        system_requirements: [],
+        features_subtitle: '',
+        special_note: '',
+        included_app: null,
+        hero_image_url: '',
+        download_link: '',
+        category: 'General',
+        coming_soon: false,
+        order_index: 0,
+        is_live: true
+    };
+    if (!rawDesc) return defaults;
+    try {
+        const parsed = typeof rawDesc === 'string' ? JSON.parse(rawDesc) : rawDesc;
+        if (parsed && typeof parsed === 'object') {
+            return {
+                ...defaults,
+                ...parsed,
+                features: Array.isArray(parsed.features) ? parsed.features : [],
+                system_requirements: Array.isArray(parsed.system_requirements) ? parsed.system_requirements : [],
+                category: parsed.category || 'General',
+                order_index: parsed.order_index ?? 0,
+                is_live: parsed.is_live !== undefined ? parsed.is_live : true
+            };
+        }
+    } catch (e) {}
+    return defaults;
+}
+
+function sortScreenshotsList(list) {
+    return [...list].sort((a, b) => {
+        const orderA = a.order_index ?? 9999;
+        const orderB = b.order_index ?? 9999;
+        if (orderA !== orderB) return orderA - orderB;
+        return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    });
+}
+
+function renderPrimaryPcShowcase(app, appScreenshots, allSoftwareList, allScreenshotsList) {
+    const parsed = parseSoftwareDescription(app.description);
+    const title = app.title || 'PC Software';
+    const desc = parsed.description || app.short_description || '';
+    const S = window.NexdvSiteSections;
+    const resolvedIncluded = S ? S.resolveIncludedApp(parsed.included_app, allSoftwareList, allScreenshotsList) : parsed.included_app;
+
+    document.title = `${title} | NexDV PC Software`;
+
+    const setDisplay = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = value;
+    };
+
+    setDisplay('pc-hero', 'flex');
+    setDisplay('features', 'block');
+    setDisplay('download', 'block');
+    setDisplay('pc-empty-state', 'none');
+
+    const badgeEl = document.getElementById('pc-category-badge');
+    if (badgeEl) badgeEl.textContent = (parsed.category || 'PC Software').toUpperCase();
+
+    const titleEl = document.getElementById('pc-title');
+    if (titleEl) titleEl.textContent = title;
+
+    const descEl = document.getElementById('pc-desc');
+    if (descEl) descEl.textContent = desc;
+
+    const pricingPlans = S ? S.getEffectivePricingPlans(title, parsed) : [];
+    const paymentRequired = Boolean(parsed.payment_required);
+
+    const heroBtn = document.getElementById('pc-hero-download-btn');
+    if (heroBtn) {
+        if (parsed.coming_soon) {
+            heroBtn.innerHTML = `<i data-lucide="clock"></i> Coming Soon`;
+            heroBtn.setAttribute('href', '#download');
+        } else if (paymentRequired) {
+            heroBtn.innerHTML = `<i data-lucide="credit-card"></i> View Pricing &amp; Buy`;
+            heroBtn.setAttribute('href', pricingPlans.length > 0 ? '#pricing' : '#download');
+        } else {
+            const verLabel = app.version && app.version !== '1.0' ? `Version ${escapeHtml(app.version)}` : 'Now';
+            heroBtn.innerHTML = `<i data-lucide="download"></i> Download ${verLabel}`;
+            heroBtn.setAttribute('href', '#download');
+        }
+    }
+
+    const heroImg = document.getElementById('pc-hero-img');
+    if (heroImg) {
+        const chosenHeroUrl = parsed.hero_image_url || (appScreenshots.length > 0 ? appScreenshots[0].image_url : (app.image_url || ''));
+        if (chosenHeroUrl) {
+            heroImg.src = chosenHeroUrl;
+            heroImg.alt = `${title} Interface`;
+            heroImg.style.display = 'block';
+        } else {
+            heroImg.style.display = 'none';
+        }
+    }
+
+    const featuresDescEl = document.getElementById('pc-features-desc');
+    if (featuresDescEl) {
+        featuresDescEl.textContent = parsed.features_subtitle || 'Designed for absolute reliability and speed.';
+    }
+
+    const featuresGrid = document.getElementById('pc-features-grid');
+    if (featuresGrid) {
+        if (parsed.features.length > 0) {
+            featuresGrid.innerHTML = parsed.features.map(f => {
+                const fTitle = typeof f === 'object' ? (f.title || '') : f;
+                const fDesc = (typeof f === 'object' && f.desc)
+                    ? f.desc
+                    : `Enjoy the benefits of our optimized ${String(fTitle).toLowerCase()} capabilities.`;
+                return `<div class="glass-card reveal active"><div class="icon-wrap"><i data-lucide="${getIconForFeature(fTitle)}"></i></div><h3>${escapeHtml(fTitle)}</h3><p>${escapeHtml(fDesc)}</p></div>`;
+            }).join('');
+        } else {
+            featuresGrid.innerHTML = `
+                <div class="glass-card reveal active"><div class="icon-wrap"><i data-lucide="zap"></i></div><h3>Lightning Fast</h3><p>Optimized for rapid execution with zero latency.</p></div>
+                <div class="glass-card reveal active"><div class="icon-wrap"><i data-lucide="shield"></i></div><h3>Secure</h3><p>Enterprise-grade security built directly into the core.</p></div>
+                <div class="glass-card reveal active"><div class="icon-wrap"><i data-lucide="monitor"></i></div><h3>Native PC</h3><p>Harness the full power of Windows desktop architecture.</p></div>
+            `;
+        }
+    }
+
+    const gallerySection = document.getElementById('gallery');
+    const marqueeTrack = document.getElementById('pc-marquee-track');
+    if (gallerySection && marqueeTrack) {
+        if (appScreenshots.length > 1) {
+            gallerySection.style.display = 'block';
+            marqueeTrack.style.animation = '';
+            marqueeTrack.style.justifyContent = '';
+            marqueeTrack.style.display = '';
+            const singleSet = appScreenshots.map(s => `<div class="gallery-item pc"><img src="${escapeHtml(s.image_url)}" alt="Screenshot"></div>`).join('');
+            marqueeTrack.innerHTML = singleSet + singleSet + singleSet;
+        } else if (appScreenshots.length === 1) {
+            gallerySection.style.display = 'block';
+            marqueeTrack.innerHTML = `<div class="gallery-item pc" style="margin: 0 auto;"><img src="${escapeHtml(appScreenshots[0].image_url)}" alt="Screenshot"></div>`;
+            marqueeTrack.style.animation = 'none';
+            marqueeTrack.style.justifyContent = 'center';
+            marqueeTrack.style.display = 'flex';
+        } else {
+            gallerySection.style.display = 'none';
+        }
+    }
+
+    const freeMobileSection = document.getElementById('free-mobile');
+    if (freeMobileSection) {
+        if (resolvedIncluded && resolvedIncluded.title) {
+            freeMobileSection.style.display = 'block';
+            const incTitle = document.getElementById('pc-included-title');
+            const incDesc = document.getElementById('pc-included-desc');
+            const incFeatures = document.getElementById('pc-included-features');
+            const incVisual = document.getElementById('pc-included-visual');
+
+            if (incTitle) incTitle.textContent = resolvedIncluded.title;
+            if (incDesc) incDesc.textContent = resolvedIncluded.desc || '';
+            if (incFeatures) {
+                const feats = Array.isArray(resolvedIncluded.features) ? resolvedIncluded.features : [];
+                incFeatures.innerHTML = feats.map(f => `<li><i data-lucide="check-circle"></i> ${escapeHtml(f)}</li>`).join('');
+                incFeatures.style.display = feats.length > 0 ? 'block' : 'none';
+            }
+            if (incVisual) {
+                if (S && S.renderIncludedVisualHtml) {
+                    incVisual.style.height = 'auto';
+                    incVisual.style.minHeight = (resolvedIncluded.image_1 && resolvedIncluded.image_2) ? '0' : '240px';
+                    incVisual.innerHTML = S.renderIncludedVisualHtml(resolvedIncluded, '');
+                } else if (resolvedIncluded.logo_url) {
+                    incVisual.innerHTML = `<img src="${escapeHtml(resolvedIncluded.logo_url)}" alt="Bonus App Logo" style="width: 200px; height: 200px; border: 1px solid var(--border); border-radius: 20%; background: #111; object-fit: contain; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">`;
+                } else {
+                    incVisual.innerHTML = `<div style="width: 200px; height: 200px; background: rgba(59,130,246,0.1); border: 1px solid var(--primary); border-radius: 20%; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"><i data-lucide="smartphone" style="width: 80px; height: 80px; color: var(--primary);"></i></div>`;
+                }
+            }
+        } else {
+            freeMobileSection.style.display = 'none';
+        }
+    }
+
+    const bottomLogo = document.getElementById('pc-bottom-logo');
+    if (bottomLogo) {
+        const logoSrc = app.image_url || 'https://i.ibb.co/qLVD2YWg/d7bf73944e81.png';
+        bottomLogo.src = logoSrc;
+        bottomLogo.alt = `${title} Logo`;
+        bottomLogo.style.display = 'block';
+    }
+
+    const bottomDesc = document.getElementById('pc-bottom-desc');
+    if (bottomDesc) {
+        bottomDesc.textContent = `Download the latest version of ${title}.`;
+    }
+
+    const sysReqsEl = document.getElementById('pc-system-reqs');
+    if (sysReqsEl) {
+        if (parsed.system_requirements.length > 0) {
+            sysReqsEl.style.display = 'flex';
+            sysReqsEl.innerHTML = parsed.system_requirements
+                .map(req => `<div class="badge" style="background: transparent; border-color: #555;">${escapeHtml(String(req).toUpperCase())}</div>`)
+                .join('');
+        } else {
+            sysReqsEl.style.display = 'none';
+        }
+    }
+
+    const pricingSection = document.getElementById('pricing');
+    if (pricingSection && S) {
+        S.renderPricingSection(pricingSection, {
+            softwareId: app.id,
+            title,
+            downloadLink: parsed.download_link,
+            comingSoon: parsed.coming_soon,
+            bonusApp: resolvedIncluded,
+            paymentRequired,
+            paymentInstructions: parsed.payment_instructions,
+            plans: pricingPlans
+        });
+    }
+
+    const btnContainer = document.getElementById('pc-download-btn-container');
+    if (btnContainer && S) {
+        S.renderPcDownloadBlock(btnContainer, {
+            softwareId: app.id,
+            title,
+            downloadLink: parsed.download_link,
+            comingSoon: parsed.coming_soon,
+            bonusApp: resolvedIncluded,
+            paymentRequired,
+            paymentInstructions: parsed.payment_instructions,
+            plans: pricingPlans,
+            buttonLabel: `Download ${title}`
+        });
+    }
+}
+
+function getLowestPaidLabel(plans) {
+    if (!Array.isArray(plans)) return '';
+    for (const plan of plans) {
+        for (const fee of [plan.monthly_fee, plan.yearly_fee, plan.lifetime_fee]) {
+            const val = String(fee || '').trim();
+            if (!val) continue;
+            const low = val.toLowerCase();
+            if (low.includes('free') || low === 'n/a' || low === 'none' || low === '-') continue;
+            return `From ${val}`;
+        }
+    }
+    return '';
+}
+
+function buildPcCatalogCard(app, index, allSoftwareList, allScreenshotsList) {
+    const S = window.NexdvSiteSections;
+    const parsed = parseSoftwareDescription(app.description);
+    const appScreenshots = allScreenshotsList.filter(s => s.software_id === app.id);
+    const previewImg = parsed.hero_image_url || (appScreenshots.length > 0 ? appScreenshots[0].image_url : '');
+    const logoImg = app.image_url || (appScreenshots.length > 0 ? appScreenshots[0].image_url : '');
+    const title = app.title || 'PC Software';
+    const desc = parsed.description || app.short_description || 'Engineered for enterprise Windows performance and reliability.';
+    const category = parsed.category || 'PC Software';
+    const resolvedIncluded = S ? S.resolveIncludedApp(parsed.included_app, allSoftwareList, allScreenshotsList) : parsed.included_app;
+    const pricingPlans = S ? S.getEffectivePricingPlans(title, parsed) : [];
+    const paymentRequired = Boolean(parsed.payment_required);
+    const hasValidLink = S ? S.isValidDownloadUrl(parsed.download_link) : Boolean(parsed.download_link && parsed.download_link !== '#');
+
+    let statusClass = 'is-free';
+    let statusLabel = resolvedIncluded && resolvedIncluded.title ? 'FREE BUNDLE' : 'FREE ACCESS';
+    if (parsed.coming_soon) {
+        statusClass = 'is-soon';
+        statusLabel = 'COMING SOON';
+    } else if (paymentRequired) {
+        statusClass = 'is-paid';
+        statusLabel = getLowestPaidLabel(pricingPlans) || 'PRO LICENSE';
+    } else if (!hasValidLink) {
+        statusClass = 'is-free';
+        statusLabel = 'WINDOWS PC';
+    }
+
+    const chipItems = [];
+    if (Array.isArray(parsed.features) && parsed.features.length > 0) {
+        parsed.features.slice(0, 3).forEach(f => {
+            const label = typeof f === 'object' ? (f.title || '') : f;
+            if (label) chipItems.push({ icon: getIconForFeature(label), label });
+        });
+    } else if (Array.isArray(parsed.system_requirements) && parsed.system_requirements.length > 0) {
+        parsed.system_requirements.slice(0, 3).forEach(req => {
+            if (req) chipItems.push({ icon: 'cpu', label: String(req) });
+        });
+    } else {
+        chipItems.push({ icon: 'zap', label: 'High Speed' }, { icon: 'shield', label: 'Secure Core' }, { icon: 'monitor', label: 'Windows 10/11' });
+    }
+
+    const chipsHtml = chipItems.map(c => `<span class="nexdv-pc-chip"><i data-lucide="${escapeHtml(c.icon)}"></i>${escapeHtml(c.label)}</span>`).join('');
+    const versionText = app.version ? `v${String(app.version).replace(/^v/i, '')}` : 'Latest';
+    const detailUrl = `pc.html?id=${encodeURIComponent(app.id)}`;
+    const bonusUrl = resolvedIncluded && S && S.isValidDownloadUrl(resolvedIncluded.download_link) ? resolvedIncluded.download_link : '';
+
+    let secondaryActionHtml = '';
+    if (parsed.coming_soon) {
+        secondaryActionHtml = `<button type="button" class="btn-outline" onclick="event.stopPropagation(); showComingSoon(event);"><i data-lucide="clock"></i> Soon</button>`;
+    } else if (paymentRequired) {
+        secondaryActionHtml = `<button type="button" class="btn-outline" onclick="event.stopPropagation(); openAppPricingCheckout('${escapeHtml(app.id)}');"><i data-lucide="credit-card"></i> Pricing</button>`;
+    } else if (hasValidLink) {
+        const bonusAttr = bonusUrl
+            ? ` data-bonus-url="${escapeHtml(bonusUrl)}" onclick="event.stopPropagation(); window.NexdvSiteSections && window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl);"`
+            : ` onclick="event.stopPropagation();"`;
+        secondaryActionHtml = `<a href="${escapeHtml(parsed.download_link)}" target="_blank" rel="noopener" class="btn-outline"${bonusAttr}><i data-lucide="download"></i> Download</a>`;
+    } else {
+        secondaryActionHtml = `<button type="button" class="btn-outline" onclick="event.stopPropagation(); showComingSoon(event);"><i data-lucide="download"></i> Download</button>`;
+    }
+
+    const searchHaystack = [
+        title,
+        category,
+        desc,
+        ...(parsed.features || []).map(f => (typeof f === 'object' ? `${f.title || ''} ${f.desc || ''}` : f)),
+        resolvedIncluded?.title || ''
+    ].join(' ').toLowerCase();
+
+    return `
+        <article class="nexdv-pc-card dynamic-app-card"
+            data-category="${escapeHtml(category.toLowerCase())}"
+            data-search="${escapeHtml(searchHaystack)}"
+            style="animation-delay: ${Math.min(index, 8) * 65}ms;"
+            onclick="window.location.href='${detailUrl}'">
+            <div class="nexdv-pc-card-media">
+                ${previewImg
+                    ? `<img src="${escapeHtml(previewImg)}" alt="${escapeHtml(title)} preview" class="nexdv-pc-card-shot" loading="lazy">`
+                    : `<div class="nexdv-pc-card-media-fallback"><i data-lucide="monitor" style="width: 44px; height: 44px; color: rgba(96,165,250,0.45);"></i><span style="font-size: 0.78rem;">Windows Desktop Application</span></div>`}
+                <div class="nexdv-pc-card-media-overlay"></div>
+                <div class="nexdv-pc-card-badges">
+                    <span class="nexdv-pc-pill-cat">${escapeHtml(category)}</span>
+                    <span class="nexdv-pc-pill-status ${statusClass}">${escapeHtml(statusLabel)}</span>
+                </div>
+                ${logoImg ? `<div class="nexdv-pc-card-logo-wrap"><img src="${escapeHtml(logoImg)}" alt="${escapeHtml(title)} icon"></div>` : ''}
+            </div>
+            <div class="nexdv-pc-card-body">
+                <div class="nexdv-pc-card-head">
+                    <h3 class="nexdv-pc-card-title">${escapeHtml(title)}</h3>
+                    <span class="nexdv-pc-version-tag">${escapeHtml(versionText)}</span>
+                </div>
+                <p class="nexdv-pc-card-desc">${escapeHtml(desc)}</p>
+                ${resolvedIncluded && resolvedIncluded.title ? `
+                    <div class="nexdv-pc-bonus-strip">
+                        <i data-lucide="smartphone" style="width: 15px; height: 15px; flex-shrink: 0;"></i>
+                        <span>Includes Free Bonus App: ${escapeHtml(resolvedIncluded.title)}</span>
+                    </div>` : ''}
+                <div class="nexdv-pc-card-chips">${chipsHtml}</div>
+                <div class="nexdv-pc-card-actions">
+                    <a href="${detailUrl}" class="btn-primary" onclick="event.stopPropagation();">
+                        <span>Explore Software</span>
+                        <i data-lucide="arrow-right" style="width: 16px; height: 16px;"></i>
+                    </a>
+                    ${secondaryActionHtml}
+                </div>
+            </div>
+        </article>
+    `;
+}
+
+function setupPcCatalogFilters(softwareList) {
+    const filtersEl = document.getElementById('pc-catalog-filters');
+    const searchEl = document.getElementById('pc-catalog-search');
+    const gridEl = document.getElementById('software-grid');
+    const countEl = document.getElementById('pc-catalog-count');
+    const noMatchEl = document.getElementById('pc-catalog-no-match');
+    if (!gridEl) return;
+
+    const totalCount = softwareList.length;
+    if (countEl) countEl.textContent = `${totalCount} Applications`;
+
+    const categories = [];
+    const seen = new Set();
+    softwareList.forEach(app => {
+        const cat = (parseSoftwareDescription(app.description).category || 'PC Software').trim();
+        const key = cat.toLowerCase();
+        if (!seen.has(key)) {
+            seen.add(key);
+            categories.push({ key, label: cat });
+        }
+    });
+
+    let activeCategory = 'all';
+    if (filtersEl) {
+        const pills = [{ key: 'all', label: `All (${totalCount})` }, ...categories];
+        filtersEl.innerHTML = pills.map(p =>
+            `<button type="button" class="pc-filter-pill ${p.key === 'all' ? 'active' : ''}" data-cat="${escapeHtml(p.key)}">${escapeHtml(p.label)}</button>`
+        ).join('');
+    }
+
+    const applyFilter = () => {
+        const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+        const cards = gridEl.querySelectorAll('.nexdv-pc-card');
+        let visible = 0;
+        cards.forEach(card => {
+            const matchesCat = activeCategory === 'all' || card.dataset.category === activeCategory;
+            const matchesSearch = !query || (card.dataset.search || '').includes(query);
+            const show = matchesCat && matchesSearch;
+            card.style.display = show ? 'flex' : 'none';
+            if (show) visible++;
+        });
+        if (noMatchEl) noMatchEl.style.display = visible === 0 ? 'block' : 'none';
+        if (countEl) {
+            countEl.textContent = (activeCategory === 'all' && !query)
+                ? `${totalCount} Applications`
+                : `${visible} of ${totalCount} Apps`;
+        }
+    };
+
+    if (filtersEl) {
+        filtersEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('.pc-filter-pill');
+            if (!btn) return;
+            activeCategory = btn.dataset.cat || 'all';
+            filtersEl.querySelectorAll('.pc-filter-pill').forEach(p => p.classList.toggle('active', p === btn));
+            applyFilter();
+        });
+    }
+    if (searchEl) {
+        searchEl.addEventListener('input', applyFilter);
+    }
+}
+
+function setPcNavCta(label, href) {
+    const navCta = document.getElementById('pc-nav-cta');
+    if (!navCta) return;
+    navCta.textContent = label;
+    navCta.setAttribute('href', href);
+}
+
 // --- Firebase Dynamic Catalog Logic ---
 document.addEventListener('DOMContentLoaded', async () => {
     const isPcPage = window.location.pathname.includes('pc');
@@ -245,19 +688,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const grid = document.getElementById('software-grid');
     const spinner = document.getElementById('loading-spinner');
+    const pcLoader = document.getElementById('pc-loader');
     if(!grid) return;
 
     const typeFilter = isPcPage ? 'pc' : 'mobile';
 
+    let rawSoftware = [];
     let software = [];
     let screenshots = [];
+    let fetchSucceeded = false;
 
     try {
         if (!window.firebaseDb) throw new Error("Firebase Firestore not initialized");
 
         // Fetch Software from Firestore
         const softSnapshot = await window.firebaseDb.collection('software').get();
-        let rawSoftware = [];
         softSnapshot.forEach(doc => {
             rawSoftware.push({ id: doc.id, ...doc.data() });
         });
@@ -269,24 +714,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         
         // Filter out apps that are explicitly hidden (is_live === false)
-        software = software.filter(app => {
-            try {
-                const parsed = typeof app.description === 'string' ? JSON.parse(app.description) : (app.description || {});
-                return parsed.is_live !== false;
-            } catch(e) {
-                return true;
-            }
-        });
+        software = software.filter(app => parseSoftwareDescription(app.description).is_live !== false);
 
-        // Sort by order_index ascending, then created_at descending
+        // Sort by order_index ascending, then created_at ascending (matches admin order)
         software.sort((a, b) => {
-            let orderA = 0, orderB = 0;
-            try { orderA = JSON.parse(a.description).order_index; } catch(e){}
-            try { orderB = JSON.parse(b.description).order_index; } catch(e){}
-            if (orderA === undefined || orderA === null) orderA = 9999;
-            if (orderB === undefined || orderB === null) orderB = 9999;
+            const orderA = parseSoftwareDescription(a.description).order_index ?? 9999;
+            const orderB = parseSoftwareDescription(b.description).order_index ?? 9999;
             if (orderA !== orderB) return orderA - orderB;
-            return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+            return new Date(a.created_at || 0) - new Date(b.created_at || 0);
         });
 
         // Fetch Screenshots mapping from Firestore
@@ -294,117 +729,149 @@ document.addEventListener('DOMContentLoaded', async () => {
         screenSnapshot.forEach(doc => {
             screenshots.push({ id: doc.id, ...doc.data() });
         });
+        screenshots = sortScreenshotsList(screenshots);
+        fetchSucceeded = true;
 
     } catch (err) {
         console.error('Error fetching software from Firebase:', err);
+    } finally {
+        if (pcLoader) pcLoader.style.display = 'none';
     }
 
     if(spinner) spinner.style.display = 'none';
     grid.style.display = 'grid';
 
-    // If database is empty, we just let the hardcoded HTML remain!
-    let newMobileGrid = null;
-    let viewAllBtnContainer = null;
-    
-    if(software.length === 0) {
-        // Do nothing, preserving hardcoded elements
-    } else {
-        if (isPcPage) {
-            grid.innerHTML = ''; // Clear hardcoded items so we only show DB items
-            const cat = document.getElementById('dynamic-catalog');
-            if (cat) cat.style.display = 'block';
-        }
-    }
+    // Store globally for modal / quick checkout actions
+    window.catalogSoftware = software;
+    window.catalogAllSoftware = rawSoftware;
+    window.catalogScreenshots = screenshots;
 
     const getScreenshot = (id) => {
         const s = screenshots?.find(sc => sc.software_id === id);
         return s ? s.image_url : 'https://i.ibb.co/qLVD2YWg/d7bf73944e81.png'; // fallback logo
     };
 
-    software.forEach((app, index) => {
-        const imgUrl = app.image_url || getScreenshot(app.id); 
-        
-        const appScreenshots = screenshots.filter(s => s.software_id === app.id);
-        let screenshotsHTML = '';
-        if (appScreenshots.length > 0) {
-            screenshotsHTML = appScreenshots.map(s => `<div class="gallery-item"><img src="${s.image_url}" alt="Screenshot"></div>`).join('');
-        } else {
-            // Fallback
-            screenshotsHTML = `<div class="gallery-item"><img src="${imgUrl}" alt="Screenshot"></div>`;
-        }
+    let listForGrid = software;
 
-        let parsed = { description: app.description || "", features: [], special_note: "", download_link: "", category: "General" };
-        try {
-            const parsedAttempt = JSON.parse(app.description);
-            if(parsedAttempt.description !== undefined) {
-                parsed = parsedAttempt;
-            }
-        } catch(e) {}
+    if (isPcPage) {
+        const dynamicCatalog = document.getElementById('dynamic-catalog');
+        const backWrap = document.getElementById('pc-back-catalog-wrap');
+        const backLabel = document.getElementById('pc-back-catalog-label');
+        const selectedPcId = new URLSearchParams(window.location.search).get('id');
+        const matchedApp = selectedPcId ? software.find(a => a.id === selectedPcId) : null;
+        grid.innerHTML = '';
 
-        const downloadAction = (!parsed.coming_soon && parsed.download_link && parsed.download_link !== '#') 
-            ? `<a href="${parsed.download_link}" target="_blank" class="${isPcPage ? 'btn-outline' : 'btn-primary'}" style="${isPcPage ? '' : 'flex:1; display:flex; justify-content:center; align-items:center; gap:8px; padding:12px 15px;'}"><i data-lucide="download"></i> Download</a>`
-            : `<button class="${isPcPage ? 'btn-outline' : 'btn-primary'}" onclick="showComingSoon(event)" style="${isPcPage ? '' : 'flex:1; display:flex; justify-content:center; align-items:center; gap:8px; padding:12px 15px;'}"><i data-lucide="download"></i> Download</button>`;
-
-        let featuresHTML = '';
-        if (parsed.features && parsed.features.length > 0) {
-            parsed.features.forEach(f => {
-                featuresHTML += `<div class="app-card-feature"><i data-lucide="${getIconForFeature(f)}" style="width:16px; height:16px; color:#ffffff;"></i> ${f}</div>`;
+        const hideSingleShowcase = () => {
+            ['pc-hero', 'features', 'gallery', 'free-mobile', 'pricing', 'download'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
             });
+        };
+
+        if (software.length === 1 || matchedApp) {
+            const targetApp = matchedApp || software[0];
+            const targetScreenshots = screenshots.filter(s => s.software_id === targetApp.id);
+            renderPrimaryPcShowcase(targetApp, targetScreenshots, rawSoftware, screenshots);
+
+            const targetParsed = parseSoftwareDescription(targetApp.description);
+            const hasPaidPlans = Boolean(targetParsed.payment_required) && window.NexdvSiteSections
+                && window.NexdvSiteSections.getEffectivePricingPlans(targetApp.title, targetParsed).length > 0;
+            setPcNavCta(
+                targetParsed.payment_required ? 'View Pricing' : 'Download Now',
+                hasPaidPlans ? '#pricing' : '#download'
+            );
+
+            if (backWrap) {
+                if (software.length > 1 && matchedApp) {
+                    backWrap.style.display = 'block';
+                    if (backLabel) backLabel.textContent = `All PC Software (${software.length})`;
+                } else {
+                    backWrap.style.display = 'none';
+                }
+            }
+
+            if (dynamicCatalog) dynamicCatalog.style.display = 'none';
+            listForGrid = [];
+        } else if (software.length > 1) {
+            hideSingleShowcase();
+            const emptyState = document.getElementById('pc-empty-state');
+            if (emptyState) emptyState.style.display = 'none';
+            document.title = 'PC Software Suite | NexDV';
+            setPcNavCta('Browse Catalog', '#dynamic-catalog');
+            if (dynamicCatalog) dynamicCatalog.style.display = 'block';
+            listForGrid = software;
+        } else if (fetchSucceeded) {
+            hideSingleShowcase();
+            if (dynamicCatalog) dynamicCatalog.style.display = 'none';
+            const emptyState = document.getElementById('pc-empty-state');
+            if (emptyState) emptyState.style.display = 'block';
+            listForGrid = [];
         } else {
-            if (!isPcPage) {
+            if (dynamicCatalog) dynamicCatalog.style.display = 'none';
+            listForGrid = [];
+        }
+    }
+
+    if (isPcPage && listForGrid.length > 0) {
+        grid.innerHTML = listForGrid.map((app, index) => buildPcCatalogCard(app, index, rawSoftware, screenshots)).join('');
+        setupPcCatalogFilters(listForGrid);
+    } else if (!isPcPage) {
+        let mobileCardsHtml = '';
+        listForGrid.forEach((app) => {
+            const imgUrl = app.image_url || getScreenshot(app.id);
+
+            const appScreenshots = screenshots.filter(s => s.software_id === app.id);
+            let screenshotsHTML = '';
+            if (appScreenshots.length > 0) {
+                screenshotsHTML = appScreenshots.map(s => `<div class="gallery-item"><img src="${escapeHtml(s.image_url)}" alt="Screenshot"></div>`).join('');
+            } else {
+                screenshotsHTML = `<div class="gallery-item"><img src="${escapeHtml(imgUrl)}" alt="Screenshot"></div>`;
+            }
+
+            const parsed = parseSoftwareDescription(app.description);
+
+            let featuresHTML = '';
+            if (parsed.features && parsed.features.length > 0) {
+                parsed.features.forEach(f => {
+                    const fText = typeof f === 'object' ? (f.title || '') : f;
+                    featuresHTML += `<div class="app-card-feature"><i data-lucide="${getIconForFeature(fText)}" style="width:16px; height:16px; color:#ffffff;"></i> ${escapeHtml(fText)}</div>`;
+                });
+            } else {
                 featuresHTML = `
                     <div class="app-card-feature"><i data-lucide="smartphone" style="width:16px; height:16px; color:#ffffff;"></i> Native Android</div>
                     <div class="app-card-feature"><i data-lucide="zap" style="width:16px; height:16px; color:#ffffff;"></i> Lightning Fast</div>
                     <div class="app-card-feature"><i data-lucide="shield" style="width:16px; height:16px; color:#ffffff;"></i> Secure</div>
                 `;
             }
-        }
 
-        let cardHTML = '';
-
-        if (isPcPage) {
-            const hoverBgUrl = appScreenshots.length > 0 ? appScreenshots[0].image_url : '';
-            cardHTML = `
-                <div class="pc-adobe-card reveal dynamic-app-card" onclick="window.location.href='software.html?id=${app.id}'" style="background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.01) 100%); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.05); border-top: 1px solid rgba(255, 255, 255, 0.15); border-left: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; height: 260px; cursor: pointer; transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1); position: relative; overflow: hidden; box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);">
-                    
-                    ${hoverBgUrl ? `<div class="hover-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-image: url('${hoverBgUrl}'); background-size: cover; background-position: center; opacity: 0; transition: opacity 0.6s ease-in-out; z-index: 0;"></div>
-                    <div class="hover-gradient" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, rgba(21,21,24,0.2) 0%, rgba(21,21,24,0.95) 100%); opacity: 0; transition: opacity 0.6s ease-in-out; z-index: 1;"></div>` : ''}
-
-                    <div style="position: relative; z-index: 2; width: 64px; height: 64px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: ${imgUrl.includes('f3e390d55185.png') ? 'transparent' : 'rgba(0,0,0,0.4)'}; padding: ${imgUrl.includes('f3e390d55185.png') ? '0' : '6px'};">
-                        <img src="${imgUrl}" alt="${app.title}" style="width: 100%; height: 100%; object-fit: contain; border-radius: 6px;">
-                    </div>
-                    
-                    <div style="position: relative; z-index: 2; margin-top: auto;">
-                        <h3 style="font-size: 1.4rem; font-weight: 700; margin-bottom: 8px; color: #ffffff;">${app.title}</h3>
-                        <p style="font-size: 0.95rem; color: #a1a1aa; margin: 0; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${parsed.description || app.short_description}</p>
-                    </div>
-                </div>
-            `;
-        } else {
             const btnTitle = app.title.length > 15 ? app.title.substring(0, 15) + '...' : app.title;
-            cardHTML = `
+            mobileCardsHtml += `
                 <div class="app-card reveal dynamic-app-card" style="position: relative;">
-                    <div class="badge" style="position: absolute; top: 15px; right: 15px; font-size: 0.65rem; padding: 3px 8px; display: inline-block; z-index: 10;">${parsed.category.toUpperCase()}</div>
+                    <div class="badge" style="position: absolute; top: 15px; right: 15px; font-size: 0.65rem; padding: 3px 8px; display: inline-block; z-index: 10;">${escapeHtml(parsed.category.toUpperCase())}</div>
                     <div class="app-card-header" style="margin-bottom: 15px;">
-                        <img src="${imgUrl}" alt="${app.title}" class="app-logo" style="object-fit: ${imgUrl.includes('f3e390d55185.png') ? 'contain' : 'cover'}; ${imgUrl.includes('f3e390d55185.png') ? 'background: #0a0a0a; padding: 10px;' : ''}">
+                        <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(app.title)}" class="app-logo" style="object-fit: ${imgUrl.includes('f3e390d55185.png') ? 'contain' : 'cover'}; ${imgUrl.includes('f3e390d55185.png') ? 'background: #0a0a0a; padding: 10px;' : ''}">
                         <div class="app-card-info" style="flex: 1;">
-                            <h2 style="margin-top: 15px; margin-bottom: 5px;">${app.title}</h2>
+                            <h2 style="margin-top: 15px; margin-bottom: 5px;">${escapeHtml(app.title)}</h2>
                         </div>
                     </div>
-                    <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.6; margin-bottom: 25px;">${parsed.description}</p>
-                    ${parsed.special_note ? `<div class="note-card" style="margin-bottom: 25px; padding: 12px; border-radius: 8px; background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.2); font-size: 0.85rem; display: flex; gap: 10px; align-items: flex-start;"><i data-lucide="info" style="width: 16px; flex-shrink: 0; color: var(--primary);"></i> <span>${parsed.special_note}</span></div>` : ''}
+                    <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.6; margin-bottom: 25px;">${escapeHtml(parsed.description)}</p>
+                    ${parsed.special_note ? `<div class="note-card" style="margin-bottom: 25px; padding: 12px; border-radius: 8px; background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.2); font-size: 0.85rem; display: flex; gap: 10px; align-items: flex-start;"><i data-lucide="info" style="width: 16px; flex-shrink: 0; color: var(--primary);"></i> <span>${escapeHtml(parsed.special_note)}</span></div>` : ''}
                     
                     <div class="app-card-features">
                         ${featuresHTML}
                     </div>
                     
                     <div class="app-card-actions">
-                        ${(!parsed.coming_soon && parsed.download_link && parsed.download_link !== '#') 
-                            ? `<a href="${parsed.download_link}" target="_blank" class="btn-primary"><i data-lucide="download"></i> Download ${btnTitle}</a>`
-                            : `<button class="btn-primary" onclick="showComingSoon(event)"><i data-lucide="download"></i> Download ${btnTitle}</button>`}
-                        <button class="toggle-gallery-btn" onclick="openModalGallery(this, '${app.id}-gallery', '${app.title.replace(/'/g, "\\'")}')"><i data-lucide="image"></i> View Screenshots</button>
+                        ${parsed.coming_soon
+                            ? `<button class="btn-primary" onclick="showComingSoon(event)"><i data-lucide="download"></i> Download ${escapeHtml(btnTitle)}</button>`
+                            : (parsed.payment_required
+                                ? `<button class="btn-primary" onclick="openMobilePricingCheckout('${escapeHtml(app.id)}')"><i data-lucide="credit-card"></i> Purchase ${escapeHtml(btnTitle)}</button>`
+                                : ((parsed.download_link && parsed.download_link !== '#' && parsed.download_link !== 'javascript:void(0)')
+                                    ? `<a href="${escapeHtml(parsed.download_link)}" target="_blank" class="btn-primary"><i data-lucide="download"></i> Download ${escapeHtml(btnTitle)}</a>`
+                                    : `<button class="btn-primary" onclick="showComingSoon(event)"><i data-lucide="download"></i> Download ${escapeHtml(btnTitle)}</button>`))}
+                        <button class="toggle-gallery-btn" onclick="openModalGallery(this, '${escapeHtml(app.id)}-gallery', '${escapeHtml(app.title.replace(/\\/g, '\\\\').replace(/'/g, "\\'"))}')"><i data-lucide="image"></i> View Screenshots</button>
                     </div>
-                    <div id="${app.id}-gallery" class="gallery-accordion">
+                    <div id="${escapeHtml(app.id)}-gallery" class="gallery-accordion">
                         <div class="marquee-container" style="padding-top: 0; padding-bottom: 20px;">
                             <div class="marquee-track">
                                 ${screenshotsHTML}
@@ -413,13 +880,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                 </div>
             `;
-        }
-        if (isPcPage) {
-            grid.innerHTML += cardHTML;
-        } else {
-            grid.innerHTML += cardHTML;
-        }
-    });
+        });
+        grid.innerHTML = mobileCardsHtml;
+    }
 
     // --- Add Search Filtering Logic ---
     const searchInput = document.getElementById('app-search-input');
@@ -455,9 +918,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     lucide.createIcons();
     
-    // Trigger animations for dynamically added items
+    // Trigger animations for dynamically added and updated items
     setTimeout(() => {
-        document.querySelectorAll('#dynamic-catalog .reveal, .app-grid-container .reveal:not(.active)').forEach(el => {
+        const selector = isPcPage
+            ? '.reveal:not(.active)'
+            : '#dynamic-catalog .reveal, .app-grid-container .reveal:not(.active)';
+        document.querySelectorAll(selector).forEach(el => {
             el.classList.add('active');
         });
     }, 50);
@@ -466,6 +932,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.catalogSoftware = software;
     window.catalogScreenshots = screenshots;
 });
+
+window.openAppPricingCheckout = function (appId) {
+    const app = window.catalogSoftware?.find(a => a.id === appId);
+    const S = window.NexdvSiteSections;
+    if (!app || !S) return;
+    const parsed = parseSoftwareDescription(app.description);
+    const plans = S.getEffectivePricingPlans(app.title, parsed);
+    const resolvedBonus = parsed.included_app
+        ? S.resolveIncludedApp(parsed.included_app, window.catalogAllSoftware || [], window.catalogScreenshots || [])
+        : null;
+    window.__nexdvPricingCtx = {
+        softwareId: app.id,
+        title: app.title,
+        downloadLink: parsed.download_link,
+        comingSoon: Boolean(parsed.coming_soon),
+        bonusApp: resolvedBonus && resolvedBonus.title ? resolvedBonus : null,
+        paymentRequired: Boolean(parsed.payment_required),
+        paymentInstructions: parsed.payment_instructions || '',
+        plans: plans.length > 0 ? plans : [{
+            badge: 'LICENSE',
+            name: app.title + ' Access',
+            subtitle: 'Standard License',
+            monthly_fee: 'Contact',
+            yearly_fee: 'N/A',
+            lifetime_fee: 'N/A',
+            limits: (app.type || '').toLowerCase().includes('pc') ? 'PC Software' : 'Mobile App',
+            offline_lease: '',
+            highlighted: false,
+            payment_link: ''
+        }]
+    };
+    S.openPricingCheckout(0, 0);
+};
+window.openMobilePricingCheckout = window.openAppPricingCheckout;
 
 window.openSoftwareModal = function(id) {
     const app = window.catalogSoftware?.find(a => a.id === id);
@@ -534,22 +1034,52 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 
+// --- Dynamic Footer & About Page Logic ---
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!window.firebaseDb || !window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+
+    const footerEl = document.querySelector('footer');
+    if (footerEl) {
+        try {
+            const footerDoc = await window.firebaseDb.collection('software').doc(S.FOOTER_DOC_ID).get();
+            if (footerDoc.exists) {
+                const raw = footerDoc.data().description ? JSON.parse(footerDoc.data().description) : footerDoc.data();
+                S.renderFooterInto(footerEl, raw, { basePath: '', isPreview: false });
+            }
+        } catch (err) {
+            console.error('Error loading dynamic footer:', err);
+        }
+    }
+
+    if (window.location.pathname.includes('about')) {
+        try {
+            const aboutDoc = await window.firebaseDb.collection('software').doc(S.ABOUT_DOC_ID).get();
+            if (aboutDoc.exists) {
+                const raw = aboutDoc.data().description ? JSON.parse(aboutDoc.data().description) : aboutDoc.data();
+                S.renderAboutInto(document, raw, { basePath: '', isPreview: false });
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            }
+        } catch (err) {
+            console.error('Error loading dynamic about page:', err);
+        }
+    }
+});
+
 // Hidden Admin Trigger: 3 rapid clicks on the copyright footer
 document.addEventListener('DOMContentLoaded', () => {
-    const copyright = document.querySelector('.footer-bottom');
-    if (copyright) {
-        let clickCount = 0;
-        let clickTimer;
-        copyright.addEventListener('click', () => {
-            clickCount++;
-            clearTimeout(clickTimer);
-            if (clickCount >= 3) {
-                window.open('admin/index.html', '_blank');
-                clickCount = 0;
-            }
-            clickTimer = setTimeout(() => {
-                clickCount = 0;
-            }, 1000);
-        });
-    }
+    let clickCount = 0;
+    let clickTimer;
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.footer-bottom')) return;
+        clickCount++;
+        clearTimeout(clickTimer);
+        if (clickCount >= 3) {
+            window.open('admin/index.html', '_blank');
+            clickCount = 0;
+        }
+        clickTimer = setTimeout(() => {
+            clickCount = 0;
+        }, 1000);
+    });
 });

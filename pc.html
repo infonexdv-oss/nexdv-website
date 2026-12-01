@@ -6,9 +6,18 @@
     <title>Rupix PRO V2.4 | NexDV PC Software</title>
     <link rel="stylesheet" href="index.css">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .loader-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-deep); display: flex; justify-content: center; align-items: center; z-index: 9999; flex-direction: column; }
+        .spinner { width: 50px; height: 50px; border: 3px solid rgba(255,255,255,0.1); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
     <link rel="icon" href="https://i.ibb.co/qLVD2YWg/d7bf73944e81.png" type="image/png">
 </head>
 <body>
+    <div id="pc-loader" class="loader-overlay">
+        <div class="spinner"></div>
+        <p style="margin-top: 20px; color: var(--text-dim);">Loading PC software...</p>
+    </div>
 
     <nav id="navbar">
         <a href="index.html" class="logo-group">
@@ -27,17 +36,23 @@
             <li><a href="about.html">About</a></li>
         </ul>
         
-        <a href="#download" class="nav-btn">Download Now</a>
+        <a id="pc-nav-cta" href="#download" class="nav-btn">Download Now</a>
     </nav>
 
-    <header class="hero" style="min-height: 80vh; padding-top: 150px;">
-        <div class="badge reveal">Enterprise POS System</div>
-        <h1 class="reveal">Rupix PRO V2.4</h1>
-        <p class="reveal">Redefining the retail workflow with military-grade security and AI analytics. Built specifically for modern enterprises to scale operations efficiently.</p>
+    <header id="pc-hero" class="hero" style="min-height: 80vh; padding-top: 150px;">
+        <div id="pc-back-catalog-wrap" style="display: none; margin-bottom: 18px;">
+            <a href="pc.html" class="pc-back-pill">
+                <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
+                <span id="pc-back-catalog-label">All PC Software</span>
+            </a>
+        </div>
+        <div id="pc-category-badge" class="badge reveal">Enterprise POS System</div>
+        <h1 id="pc-title" class="reveal">Rupix PRO V2.4</h1>
+        <p id="pc-desc" class="reveal">Redefining the retail workflow with military-grade security and AI analytics. Built specifically for modern enterprises to scale operations efficiently.</p>
         
         <div class="hero-btns reveal" style="margin-bottom: 50px;">
-            <a href="#download" class="btn-primary">
-                <i data-lucide="download"></i> Download Version 2.4
+            <a id="pc-hero-download-btn" href="#download" class="btn-primary">
+                <i data-lucide="download"></i> Download Now
             </a>
             <a href="#features" class="btn-outline">
                 View Features
@@ -45,7 +60,7 @@
         </div>
         
         <div class="container reveal">
-            <img src="https://i.ibb.co/ZR9wZXvC/f3e390d55185.png" alt="Rupix Interface" class="floating-hero">
+            <img id="pc-hero-img" src="https://i.ibb.co/ZR9wZXvC/f3e390d55185.png" alt="Software Interface" class="floating-hero">
         </div>
     </header>
 
@@ -53,10 +68,10 @@
         <div class="container">
             <div class="text-center reveal" style="margin-bottom: 60px;">
                 <h2>Elite Engineering</h2>
-                <p style="color: var(--text-dim); max-width: 600px; margin: 20px auto 0;">Every component of Rupix PRO V2.4 is designed for absolute reliability and speed in high-volume retail environments.</p>
+                <p id="pc-features-desc" style="color: var(--text-dim); max-width: 600px; margin: 20px auto 0;">Every component of Rupix PRO V2.4 is designed for absolute reliability and speed in high-volume retail environments.</p>
             </div>
             
-            <div class="grid-3" style="gap: 40px;">
+            <div id="pc-features-grid" class="grid-3" style="gap: 40px;">
                 <div class="glass-card reveal">
                     <div class="icon-wrap"><i data-lucide="cpu"></i></div>
                     <h3>Advanced Analytics</h3>
@@ -72,36 +87,6 @@
                     <h3>100% Offline Reliability</h3>
                     <p>Built with a robust local SQLite engine ensuring your business continues running at full speed without needing an internet connection.</p>
                 </div>
-                <div class="glass-card reveal">
-                    <div class="icon-wrap"><i data-lucide="printer"></i></div>
-                    <h3>Hardware Integration</h3>
-                    <p>Plug-and-play support for thermal receipt printers, cash drawers, and high-speed barcode scanners with zero configuration delay.</p>
-                </div>
-                <div class="glass-card reveal">
-                    <div class="icon-wrap"><i data-lucide="bar-chart-2"></i></div>
-                    <h3>Comprehensive Reporting</h3>
-                    <p>Generate detailed daily, monthly, and yearly reports tracking sales, inventory levels, and overall profit/loss margins effortlessly.</p>
-                </div>
-                <div class="glass-card reveal">
-                    <div class="icon-wrap"><i data-lucide="barcode"></i></div>
-                    <h3>Barcode Generation</h3>
-                    <p>Create, customize, and print precise barcode labels directly from your inventory database to streamline checkout processes.</p>
-                </div>
-                <div class="glass-card reveal">
-                    <div class="icon-wrap"><i data-lucide="users"></i></div>
-                    <h3>Multi-User Access</h3>
-                    <p>Create customized roles for cashiers, managers, and admins with strict privilege boundaries to protect sensitive operations.</p>
-                </div>
-                <div class="glass-card reveal">
-                    <div class="icon-wrap"><i data-lucide="save"></i></div>
-                    <h3>Automated Backups</h3>
-                    <p>Never lose your data. Configure scheduled daily offline backups that securely archive your entire business history locally.</p>
-                </div>
-                <div class="glass-card reveal">
-                    <div class="icon-wrap"><i data-lucide="calculator"></i></div>
-                    <h3>Tax Configuration</h3>
-                    <p>Adapt to regional financial regulations with highly customizable tax profiles, dual-tax support, and automated ledger calculations.</p>
-                </div>
             </div>
         </div>
     </section>
@@ -114,7 +99,7 @@
             </div>
             
             <div class="marquee-container reveal" style="padding-bottom: 20px;">
-                <div class="marquee-track">
+                <div id="pc-marquee-track" class="marquee-track">
                     <!-- Set 1 -->
                     <div class="gallery-item pc"><img src="https://i.ibb.co/ZR9wZXvC/f3e390d55185.png" alt="Screen 1"></div>
                     <div class="gallery-item pc"><img src="https://i.ibb.co/b5xbxyg9/6cf5198baa2e.png" alt="Screen 2"></div>
@@ -140,10 +125,10 @@
             <div class="app-row reveal" style="background: transparent; border: none; padding: 0; box-shadow: none;">
                 <div class="app-content">
                     <div class="badge">Included Free</div>
-                    <h2>Rupix Mobile App</h2>
-                    <p>When you acquire Rupix PRO V2.4, you get complimentary access to the Rupix Mobile Application. Manage your store operations, check inventory, and monitor daily sales directly from your pocket.</p>
+                    <h2 id="pc-included-title">Rupix Mobile App</h2>
+                    <p id="pc-included-desc">When you acquire Rupix PRO V2.4, you get complimentary access to the Rupix Mobile Application. Manage your store operations, check inventory, and monitor daily sales directly from your pocket.</p>
                     
-                    <ul class="feature-list">
+                    <ul id="pc-included-features" class="feature-list">
                         <li><i data-lucide="check-circle"></i> Seamless PC to Mobile Synchronization</li>
                         <li><i data-lucide="check-circle"></i> Live Dashboard & Revenue Tracking</li>
                         <li><i data-lucide="check-circle"></i> Remote Administrative Overrides</li>
@@ -153,44 +138,80 @@
                         <i data-lucide="smartphone"></i> Get The Bundle
                     </a>
                 </div>
-                <div class="app-visual" style="display: flex; justify-content: center; align-items: center; position: relative; height: 450px; width: 100%;">
-                    <img src="assets/For Apps/Rupix App/Screenshot_2026-07-06-22-05-24-330_com.rupixpro.jpg" alt="Rupix Mobile UI" style="position: absolute; width: 180px; border-radius: 24px; transform: rotate(-8deg) translateX(-50px) translateY(-10px); z-index: 1; box-shadow: 0 15px 35px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.1); filter: brightness(0.85); transition: all 0.3s ease;" onmouseover="this.style.transform='rotate(-5deg) translateX(-60px) translateY(-15px)'; this.style.filter='brightness(1)';" onmouseout="this.style.transform='rotate(-8deg) translateX(-50px) translateY(-10px)'; this.style.filter='brightness(0.85)';">
-                    <img src="assets/For Apps/Rupix App/Screenshot_2026-07-06-22-05-02-245_com.rupixpro.jpg" alt="Rupix Mobile UI 2" style="position: absolute; width: 210px; border-radius: 24px; transform: rotate(4deg) translateX(30px) translateY(15px); z-index: 2; box-shadow: 0 20px 50px rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.15); transition: all 0.3s ease;" onmouseover="this.style.transform='rotate(0deg) translateX(30px) translateY(5px) scale(1.05)';" onmouseout="this.style.transform='rotate(4deg) translateX(30px) translateY(15px) scale(1)';">
+                <div id="pc-included-visual" class="app-visual" style="display: flex; justify-content: center; align-items: center; position: relative; min-height: 240px; width: 100%;">
+                    <img src="assets/rupix_mobile.png" alt="Bonus App Logo" style="width: 200px; height: 200px; border: 1px solid var(--border); border-radius: 20%; background: #111; object-fit: contain; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
                 </div>
             </div>
         </div>
     </section>
 
+    <section id="pricing" style="display: none; background: rgba(255,255,255,0.015); border-top: 1px solid var(--border);"></section>
+
     <section id="download">
         <div class="container text-center">
             <div class="glass-card reveal" style="padding: 60px 40px; display: inline-block; width: 100%; max-width: 800px; text-align: center;">
-                <img src="assets/rupix_mobile.png" alt="Rupix App Logo" style="width: 120px; border-radius: 24px; box-shadow: 0 15px 40px rgba(0,0,0,0.6); margin: 0 auto 30px; display: block;">
+                <img id="pc-bottom-logo" src="assets/rupix_mobile.png" alt="App Logo" style="width: 120px; height: 120px; object-fit: contain; border-radius: 24px; box-shadow: 0 15px 40px rgba(0,0,0,0.6); margin: 0 auto 30px; display: block;">
                 <div class="badge">System Architecture</div>
                 <h2 style="margin-bottom: 2rem;">Ready for Windows 10 & 11</h2>
-                <p style="color: var(--text-dim); font-size: 1.1rem; margin: 0 auto 3rem;">Optimized for 64-bit architecture with support for direct-thermal printers and inkjet configurations with zero configuration delay.</p>
+                <p id="pc-bottom-desc" style="color: var(--text-dim); font-size: 1.1rem; margin: 0 auto 3rem;">Optimized for 64-bit architecture with support for direct-thermal printers and inkjet configurations with zero configuration delay.</p>
                 
-                <div style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; margin-bottom: 40px;">
+                <div id="pc-system-reqs" style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; margin-bottom: 40px;">
                     <div class="badge" style="background: transparent; border-color: #555;">AMD / INTEL 64-BIT</div>
                     <div class="badge" style="background: transparent; border-color: #555;">SQLITE ENGINE</div>
                     <div class="badge" style="background: transparent; border-color: #555;">4GB+ RAM</div>
                 </div>
                 
-                <a href="https://drive.google.com/file/d/1_7tKufWgbWckQP6_BQmJBszEzKk0q433/view?usp=drive_link" target="_blank" class="btn-primary" style="padding: 16px 40px; font-size: 1.1rem;">
-                    <i data-lucide="download"></i> Download Rupix PRO V2.4 Bundle
-                </a>
+                <div id="pc-download-btn-container">
+                    <a href="https://drive.google.com/file/d/1_7tKufWgbWckQP6_BQmJBszEzKk0q433/view?usp=drive_link" target="_blank" class="btn-primary" style="padding: 16px 40px; font-size: 1.1rem;">
+                        <i data-lucide="download"></i> Download Rupix PRO V2.4 Bundle
+                    </a>
+                </div>
             </div>
         </div>
     </section>
 
-    <!-- DYNAMIC PC SOFTWARE CATALOG -->
-    <section id="dynamic-catalog" style="padding: 60px 0; background: var(--bg-main); display: none;">
+    <!-- EMPTY STATE IF ALL PC SOFTWARE HIDDEN -->
+    <section id="pc-empty-state" style="display: none; min-height: 60vh; padding-top: 180px; text-align: center;">
         <div class="container">
-            <div class="text-center reveal" style="margin-bottom: 40px;">
-                <div class="badge">Other Software</div>
-                <h2>Additional PC Solutions</h2>
+            <div class="glass-card" style="max-width: 600px; margin: 0 auto; padding: 60px 30px;">
+                <div class="icon-wrap" style="margin: 0 auto 20px;"><i data-lucide="monitor"></i></div>
+                <h2>No PC Software Available</h2>
+                <p style="color: var(--text-dim); margin-top: 15px;">Check back soon for upcoming Windows desktop applications.</p>
             </div>
-            <div id="software-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px;">
+        </div>
+    </section>
+
+    <!-- DYNAMIC PC SOFTWARE CATALOG (SHOWN WHEN >1 PC APPS EXIST) -->
+    <section id="dynamic-catalog" class="pc-catalog-section" style="display: none;">
+        <div class="container">
+            <div class="pc-catalog-hero reveal active">
+                <div class="pc-catalog-kicker">
+                    <span class="pc-kicker-dot"></span>
+                    <span>ENTERPRISE DESKTOP ECOSYSTEM</span>
+                    <span id="pc-catalog-count" class="pc-kicker-count">0 Apps</span>
+                </div>
+                <h1 class="pc-catalog-title">PC Software <span class="text-gradient-primary">Suite</span></h1>
+                <p class="pc-catalog-subtitle">Explore high-performance Windows desktop applications engineered for business reliability, offline resilience, and seamless mobile connectivity.</p>
+
+                <div class="pc-catalog-toolbar">
+                    <div class="pc-catalog-search-wrap">
+                        <i data-lucide="search" class="pc-catalog-search-icon"></i>
+                        <input type="text" id="pc-catalog-search" class="pc-catalog-search-input" placeholder="Search PC software by name, category, or feature..." autocomplete="off">
+                    </div>
+                    <div id="pc-catalog-filters" class="pc-catalog-filters">
+                        <!-- Category filter pills injected dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <div id="software-grid" class="pc-catalog-grid">
                 <!-- Software items will be injected here by script.js -->
+            </div>
+
+            <div id="pc-catalog-no-match" class="glass-card" style="display: none; max-width: 520px; margin: 30px auto 0; text-align: center; padding: 42px 28px;">
+                <div class="icon-wrap" style="margin: 0 auto 16px;"><i data-lucide="search-x"></i></div>
+                <h3 style="margin-bottom: 8px;">No Matching Software</h3>
+                <p style="color: var(--text-dim); margin: 0;">Try clearing your search or switching category filters.</p>
             </div>
         </div>
     </section>
@@ -280,6 +301,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="firebase-config.js"></script>
     <!-- Main Script -->
+    <script src="site-sections.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

@@ -213,3 +213,157 @@ body:has(.login-container) {
 .spin {
     animation: spin 1s linear infinite;
 }
+
+/* =====================================================
+   ADMIN RESPONSIVE (TABLET & MOBILE)
+   ===================================================== */
+@media (max-width: 960px) {
+    .admin-wrapper {
+        flex-direction: column !important;
+        height: auto !important;
+        min-height: 100vh;
+        width: 100% !important;
+        overflow: visible !important;
+    }
+    .sidebar {
+        width: 100% !important;
+        flex-direction: row !important;
+        align-items: center;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        padding: 10px 12px !important;
+        gap: 6px;
+        border-right: none !important;
+        border-bottom: 1px solid var(--border) !important;
+        position: sticky;
+        top: 0;
+        z-index: 50;
+    }
+    .sidebar::-webkit-scrollbar {
+        display: none;
+    }
+    .sidebar .logo-group {
+        padding: 0 10px 0 4px !important;
+        margin-bottom: 0 !important;
+        border-bottom: none !important;
+        border-right: 1px solid var(--border);
+        flex-shrink: 0;
+    }
+    .sidebar .nav-item {
+        padding: 8px 12px !important;
+        font-size: 0.84rem !important;
+        gap: 8px !important;
+        white-space: nowrap;
+        flex-shrink: 0;
+        border-radius: 10px;
+        border-right: none !important;
+    }
+    .sidebar .nav-item.active {
+        background: rgba(59, 130, 246, 0.18);
+        border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+    .main-content {
+        padding: 20px 14px !important;
+        overflow-y: visible !important;
+        width: 100% !important;
+        box-sizing: border-box;
+    }
+    #pc-app-modal,
+    #mobile-app-modal {
+        padding: 10px !important;
+    }
+    #pc-app-modal > .glass-card,
+    #mobile-app-modal > .glass-card {
+        max-width: 100% !important;
+        width: 100% !important;
+        height: 92vh !important;
+        max-height: 92vh !important;
+        border-radius: 18px !important;
+    }
+    #mobile-app-modal > .glass-card > div {
+        flex-direction: column !important;
+        overflow-y: auto;
+    }
+    #mobile-app-modal > .glass-card > div > div:first-child {
+        border-right: none !important;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        flex: none !important;
+        overflow-y: visible !important;
+    }
+    #mobile-app-modal > .glass-card > div > div:last-child {
+        flex: none !important;
+        padding: 20px 14px !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .main-content .header {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 12px;
+        margin-bottom: 24px !important;
+    }
+    .main-content .header h2 {
+        font-size: 1.45rem;
+    }
+    .main-content .header > div:last-child,
+    .main-content .header > button {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+    .main-content .glass-card {
+        padding: 16px !important;
+    }
+    #pc-app-modal .no-scrollbar,
+    #mobile-app-modal .no-scrollbar {
+        padding: 20px 16px !important;
+    }
+    #pc-app-category,
+    #pc-app-title,
+    #mobile-app-category,
+    #mobile-app-title {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .admin-modal-identity-row {
+        flex-direction: column;
+        align-items: stretch !important;
+    }
+    .admin-modal-identity-row > label {
+        width: 96px !important;
+        height: 96px !important;
+    }
+    .admin-builder-row {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+    .admin-builder-row > button,
+    .admin-builder-row > label {
+        width: 100% !important;
+        justify-content: center;
+        min-height: 44px;
+    }
+    .admin-bottom-row > div {
+        min-width: 0 !important;
+        flex: 1 1 100% !important;
+        height: auto !important;
+        padding-top: 6px !important;
+        padding-bottom: 6px !important;
+        flex-wrap: wrap;
+    }
+    .admin-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    #footer-social-editor select,
+    #footer-social-editor .nexdv-select,
+    #footer-social-editor input {
+        min-width: 0 !important;
+        width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+    .app-card-features {
+        grid-template-columns: 1fr !important;
+    }
+}

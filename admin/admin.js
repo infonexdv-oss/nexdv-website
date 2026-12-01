@@ -1,9 +1,165 @@
 // State
 let currentSoftware = [];
 let currentMessages = [];
+let currentOrders = [];
+let currentCustomers = [];
+let currentOrderFilter = 'all';
 let formFeatures = [];
 let formReqs = [];
 let formScreenshots = [];
+let formHeroImage = null;
+let includedBonusLogoUrl = '';
+let formPricingPlans = [];
+let formEditingPlanIdx = null;
+
+function animateOpenModal(modal) {
+    if (!modal) return;
+    modal.style.display = 'flex';
+    modal.classList.remove('hidden');
+    modal.style.pointerEvents = 'auto';
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            modal.classList.add('is-open');
+            if (window.NexdvSiteSections?.setPageScrollLock) {
+                window.NexdvSiteSections.setPageScrollLock(true);
+            } else {
+                document.documentElement.classList.add('no-scroll');
+                document.body.classList.add('no-scroll');
+            }
+        });
+    });
+}
+
+function animateCloseModal(modal) {
+    if (!modal || modal.style.display === 'none') return;
+    modal.style.opacity = '0';
+    modal.style.pointerEvents = 'none';
+    modal.classList.remove('is-open');
+    if (window.NexdvSiteSections?.setPageScrollLock) {
+        window.NexdvSiteSections.setPageScrollLock(false);
+    } else if (!document.querySelector('.modal-overlay.is-open')) {
+        document.documentElement.classList.remove('no-scroll');
+        document.body.classList.remove('no-scroll');
+    }
+    setTimeout(() => {
+        if (!modal.classList.contains('is-open')) {
+            modal.style.display = 'none';
+            modal.classList.add('hidden');
+        }
+    }, 340);
+}
+
+function populateIncludedMobileDropdown(selectedId = '') {
+    const sel = document.getElementById('pc-included-app-linked-id');
+    if (!sel) return;
+    const mobileApps = currentSoftware.filter(s => (s.type || '').toLowerCase() === 'mobile');
+    sel.innerHTML = '<option value="">-- Custom / Direct Download Link --</option>' +
+        mobileApps.map(m => `<option value="${escAttr(m.id)}" ${m.id === selectedId ? 'selected' : ''}>${escAttr(m.title)}</option>`).join('');
+    if (window.NexdvSiteSections?.enhanceCustomSelects) {
+        window.NexdvSiteSections.enhanceCustomSelects(sel.parentElement);
+    }
+}
+
+function updateIncludedLogoPreviewUI(url) {
+    const prev = document.getElementById('pc-included-app-logo-preview');
+    if (!prev) return;
+    if (url) {
+        prev.src = resolveAdminImgUrl(url);
+        prev.style.display = 'block';
+    } else {
+        prev.src = '';
+        prev.style.display = 'none';
+    }
+}
+
+window.onIncludedLogoFileChange = function (input) {
+    const nameEl = document.getElementById('pc-included-app-logo-name');
+    if (input.files && input.files[0]) {
+        if (nameEl) nameEl.textContent = input.files[0].name;
+        const reader = new FileReader();
+        reader.onload = (e) => updateIncludedLogoPreviewUI(e.target.result);
+        reader.readAsDataURL(input.files[0]);
+    } else {
+        if (nameEl) nameEl.textContent = 'No file chosen';
+        updateIncludedLogoPreviewUI(includedBonusLogoUrl);
+    }
+};
+
+function updateIncludedShowcasePreview(num, url) {
+    const prev = document.getElementById(`pc-included-photo-${num}-preview`);
+    const icon = document.getElementById(`pc-included-photo-${num}-icon`);
+    if (!prev || !icon) return;
+    if (url) {
+        prev.src = resolveAdminImgUrl(url);
+        prev.style.display = 'block';
+        icon.style.display = 'none';
+    } else {
+        prev.src = '';
+        prev.style.display = 'none';
+        icon.style.display = 'block';
+    }
+}
+
+window.onIncludedShowcaseFileChange = function (input, num) {
+    if (input.files && input.files[0]) {
+        const reader = new FileReader();
+        reader.onload = (e) => updateIncludedShowcasePreview(num, e.target.result);
+        reader.readAsDataURL(input.files[0]);
+    } else {
+        const urlVal = document.getElementById(`pc-included-photo-${num}-url`)?.value?.trim() || '';
+        updateIncludedShowcasePreview(num, urlVal);
+    }
+};
+
+window.onIncludedShowcaseUrlInput = function (num) {
+    const fileInput = document.getElementById(`pc-included-photo-${num}-file`);
+    if (fileInput) fileInput.value = '';
+    const urlVal = document.getElementById(`pc-included-photo-${num}-url`)?.value?.trim() || '';
+    updateIncludedShowcasePreview(num, urlVal);
+};
+
+window.clearIncludedShowcasePhoto = function (num) {
+    const fileInput = document.getElementById(`pc-included-photo-${num}-file`);
+    const urlInput = document.getElementById(`pc-included-photo-${num}-url`);
+    if (fileInput) fileInput.value = '';
+    if (urlInput) urlInput.value = '';
+    updateIncludedShowcasePreview(num, '');
+};
+
+window.onIncludedMobileAppSelect = function (mobileId) {
+    if (!mobileId) return;
+    const mob = currentSoftware.find(s => s.id === mobileId);
+    if (!mob) return;
+    const mobParsed = parseDescription(mob.description);
+    document.getElementById('pc-included-app-title').value = mob.title || '';
+    document.getElementById('pc-included-app-desc').value = mobParsed.description || '';
+    const featStrings = (mobParsed.features || []).map(f => typeof f === 'object' ? (f.title || '') : f).filter(Boolean);
+    document.getElementById('pc-included-app-features').value = featStrings.join(', ');
+    const validLink = (mobParsed.download_link && mobParsed.download_link !== 'javascript:void(0)' && mobParsed.download_link !== '#')
+        ? mobParsed.download_link
+        : '';
+    document.getElementById('pc-included-app-download-link').value = validLink;
+    includedBonusLogoUrl = mob.image_url || '';
+    document.getElementById('pc-included-app-logo').value = '';
+    document.getElementById('pc-included-app-logo-name').textContent = includedBonusLogoUrl ? 'Using linked app logo' : 'No file chosen';
+    updateIncludedLogoPreviewUI(includedBonusLogoUrl);
+
+    const mobScreens = [...(mob.screenshots || [])].sort((a, b) => {
+        const orderA = a.order_index ?? 9999;
+        const orderB = b.order_index ?? 9999;
+        if (orderA !== orderB) return orderA - orderB;
+        return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    });
+    [1, 2].forEach((num, idx) => {
+        const sUrl = mobScreens[idx] ? mobScreens[idx].image_url : '';
+        const fIn = document.getElementById(`pc-included-photo-${num}-file`);
+        const uIn = document.getElementById(`pc-included-photo-${num}-url`);
+        if (fIn) fIn.value = '';
+        if (uIn) uIn.value = sUrl;
+        updateIncludedShowcasePreview(num, sUrl);
+    });
+};
 
 // Parse logic
 function parseDescription(descString) {
@@ -17,6 +173,10 @@ function parseDescription(descString) {
                 features_subtitle: parsed.features_subtitle || parsed.special_note || "",
                 special_note: parsed.special_note || parsed.features_subtitle || "",
                 included_app: parsed.included_app || null,
+                hero_image_url: parsed.hero_image_url || "",
+                payment_required: Boolean(parsed.payment_required),
+                payment_instructions: parsed.payment_instructions || "",
+                pricing_plans: Array.isArray(parsed.pricing_plans) ? parsed.pricing_plans : null,
                 download_link: parsed.download_link || "",
                 category: parsed.category || "General",
                 coming_soon: parsed.coming_soon || false,
@@ -32,6 +192,10 @@ function parseDescription(descString) {
             features_subtitle: "",
             special_note: "",
             included_app: null,
+            hero_image_url: "",
+            payment_required: false,
+            payment_instructions: "",
+            pricing_plans: null,
             download_link: "",
             category: "General",
             coming_soon: false,
@@ -46,12 +210,199 @@ function parseDescription(descString) {
         features_subtitle: "",
         special_note: "",
         included_app: null,
+        hero_image_url: "",
+        payment_required: false,
+        payment_instructions: "",
+        pricing_plans: null,
         download_link: "",
         category: "General",
         coming_soon: false,
         order_index: 0,
         is_live: true
     };
+}
+
+// --- Pricing & Payment Access Builder (Shared for PC & Mobile) ---
+function initPricingBuilder(type, paymentRequired, paymentInstructions, plans) {
+    const root = document.getElementById(type + '-pricing-builder-root');
+    if (!root) return;
+
+    formPricingPlans = Array.isArray(plans) ? JSON.parse(JSON.stringify(plans)) : [];
+    formEditingPlanIdx = null;
+
+    root.innerHTML = `
+        <div style="background: rgba(99, 102, 241, 0.06); padding: 20px; border-radius: 16px; border: 1px solid rgba(99, 102, 241, 0.25);">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 15px; flex-wrap: wrap; margin-bottom: 14px;">
+                <div>
+                    <div style="color: #a5b4fc; font-size: 1rem; font-weight: 600;">Pricing &amp; Payment Access</div>
+                    <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 3px;">OFF = Free download access | ON = User must select a package &amp; pay before download</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span id="${type}-payment-status-label" style="font-size: 0.82rem; font-weight: 700; color: ${paymentRequired ? '#fbbf24' : '#34d399'};">${paymentRequired ? 'PAYMENT REQUIRED' : 'FREE ACCESS'}</span>
+                    <label class="switch" style="margin: 0;">
+                        <input type="checkbox" id="${type}-app-payment-required" ${paymentRequired ? 'checked' : ''} onchange="onPaymentRequiredToggle('${type}', this.checked)">
+                        <span class="slider round"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 0.8rem; color: var(--text-dim); margin-bottom: 6px;">Payment Instructions / Bank Details (Shown when user checks out)</label>
+                <textarea id="${type}-app-payment-instructions" class="form-textarea" rows="2" style="width: 100%; resize: vertical; font-size: 0.85rem !important;" placeholder="e.g. Bank Transfer to Bank / Account No. or Pay via WhatsApp...">${escAttr(paymentInstructions || '')}</textarea>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                <span style="font-size: 0.9rem; font-weight: 600; color: #fff;">Pricing Packages (<span id="${type}-pricing-count">0</span>)</span>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" onclick="loadRupixPricingPreset('${type}')" class="btn-outline" style="padding: 7px 12px; font-size: 0.78rem; border-color: rgba(255,255,255,0.2); color: var(--text-dim);">Load Rupix Preset</button>
+                    <button type="button" onclick="openPricingPlanEditor('${type}', null)" class="btn-primary" style="width: auto; padding: 7px 14px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px;"><i data-lucide="plus" style="width: 14px;"></i> Add Package</button>
+                </div>
+            </div>
+
+            <div id="${type}-plan-editor-box" style="display: none; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(99, 102, 241, 0.45); border-radius: 14px; padding: 16px; margin-bottom: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <span id="${type}-plan-editor-heading" style="font-weight: 700; color: #a5b4fc; font-size: 0.92rem;">Add Pricing Package</span>
+                    <button type="button" onclick="closePricingPlanEditor('${type}')" style="background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 1.2rem;">&times;</button>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px;">
+                    <input type="text" id="${type}-plan-badge" class="premium-input" placeholder="Badge (e.g. STARTER)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-name" class="premium-input" placeholder="Plan Name (e.g. Starter Business)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-subtitle" class="premium-input" placeholder="Subtitle (e.g. Single counter)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-monthly" class="premium-input" placeholder="Monthly Fee (e.g. Rs. 2,500)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-yearly" class="premium-input" placeholder="Yearly Fee (e.g. Rs. 25,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-lifetime" class="premium-input" placeholder="Lifetime Fee (e.g. Rs. 65,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-limits" class="premium-input" placeholder="Limits (e.g. 3 Terminals • 10 Staff)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-lease" class="premium-input" placeholder="Offline Lease (e.g. 30 Days)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-paylink" class="premium-input" placeholder="Direct Payment URL (Optional)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
+                        <input type="checkbox" id="${type}-plan-highlighted"> Highlight as Recommended Plan
+                    </label>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" onclick="closePricingPlanEditor('${type}')" class="btn-outline" style="padding: 8px 14px; font-size: 0.82rem; border-color: rgba(255,255,255,0.2); color: var(--text-dim);">Cancel</button>
+                        <button type="button" onclick="savePricingPlanItem('${type}')" class="btn-primary" style="width: auto; padding: 8px 16px; font-size: 0.82rem;">Save Package</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="${type}-pricing-cards-list" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px;"></div>
+        </div>
+    `;
+    renderPricingCardsAdmin(type);
+}
+
+window.onPaymentRequiredToggle = function (type, checked) {
+    const lbl = document.getElementById(type + '-payment-status-label');
+    if (lbl) {
+        lbl.textContent = checked ? 'PAYMENT REQUIRED' : 'FREE ACCESS';
+        lbl.style.color = checked ? '#fbbf24' : '#34d399';
+    }
+};
+
+window.loadRupixPricingPreset = function (type) {
+    if (!window.NexdvSiteSections) return;
+    formPricingPlans = window.NexdvSiteSections.cloneConfig(window.NexdvSiteSections.RUPIX_DEFAULT_PRICING_PLANS);
+    renderPricingCardsAdmin(type);
+    showToast('Loaded Rupix PRO pricing preset!', 'success');
+};
+
+window.openPricingPlanEditor = function (type, idx) {
+    const box = document.getElementById(type + '-plan-editor-box');
+    const heading = document.getElementById(type + '-plan-editor-heading');
+    if (!box) return;
+
+    formEditingPlanIdx = (idx !== null && idx !== undefined) ? idx : null;
+    const plan = formEditingPlanIdx !== null ? formPricingPlans[formEditingPlanIdx] : {};
+
+    if (heading) heading.textContent = formEditingPlanIdx !== null ? 'Edit Pricing Package' : 'Add Pricing Package';
+    document.getElementById(type + '-plan-badge').value = plan.badge || '';
+    document.getElementById(type + '-plan-name').value = plan.name || '';
+    document.getElementById(type + '-plan-subtitle').value = plan.subtitle || '';
+    document.getElementById(type + '-plan-monthly').value = plan.monthly_fee || '';
+    document.getElementById(type + '-plan-yearly').value = plan.yearly_fee || '';
+    document.getElementById(type + '-plan-lifetime').value = plan.lifetime_fee || '';
+    document.getElementById(type + '-plan-limits').value = plan.limits || '';
+    document.getElementById(type + '-plan-lease').value = plan.offline_lease || '30 Days';
+    document.getElementById(type + '-plan-paylink').value = plan.payment_link || '';
+    document.getElementById(type + '-plan-highlighted').checked = Boolean(plan.highlighted);
+
+    box.style.display = 'block';
+};
+
+window.closePricingPlanEditor = function (type) {
+    const box = document.getElementById(type + '-plan-editor-box');
+    if (box) box.style.display = 'none';
+    formEditingPlanIdx = null;
+};
+
+window.savePricingPlanItem = function (type) {
+    const name = document.getElementById(type + '-plan-name').value.trim();
+    if (!name) return showToast('Package Name is required!', 'error');
+
+    const item = {
+        badge: (document.getElementById(type + '-plan-badge').value.trim() || 'PLAN').toUpperCase(),
+        name,
+        subtitle: document.getElementById(type + '-plan-subtitle').value.trim(),
+        monthly_fee: document.getElementById(type + '-plan-monthly').value.trim() || 'N/A',
+        yearly_fee: document.getElementById(type + '-plan-yearly').value.trim() || 'N/A',
+        lifetime_fee: document.getElementById(type + '-plan-lifetime').value.trim() || 'N/A',
+        limits: document.getElementById(type + '-plan-limits').value.trim(),
+        offline_lease: document.getElementById(type + '-plan-lease').value.trim() || '30 Days',
+        payment_link: document.getElementById(type + '-plan-paylink').value.trim(),
+        highlighted: document.getElementById(type + '-plan-highlighted').checked
+    };
+
+    if (formEditingPlanIdx !== null) {
+        formPricingPlans[formEditingPlanIdx] = item;
+    } else {
+        formPricingPlans.push(item);
+    }
+    closePricingPlanEditor(type);
+    renderPricingCardsAdmin(type);
+};
+
+window.deletePricingPlanItem = function (type, idx) {
+    formPricingPlans.splice(idx, 1);
+    if (formEditingPlanIdx === idx) closePricingPlanEditor(type);
+    renderPricingCardsAdmin(type);
+};
+
+function renderPricingCardsAdmin(type) {
+    const listEl = document.getElementById(type + '-pricing-cards-list');
+    const countEl = document.getElementById(type + '-pricing-count');
+    if (countEl) countEl.textContent = String(formPricingPlans.length);
+    if (!listEl) return;
+
+    if (formPricingPlans.length === 0) {
+        listEl.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 18px; color: var(--text-dim); font-size: 0.85rem; border: 1px dashed rgba(255,255,255,0.12); border-radius: 12px;">No pricing packages added yet. Click "+ Add Package" to create plans.</div>';
+        return;
+    }
+
+    listEl.innerHTML = formPricingPlans.map((p, idx) => `
+        <div style="background: rgba(15, 20, 32, 0.85); border: 1px solid ${p.highlighted ? 'rgba(99, 102, 241, 0.7)' : 'rgba(255, 255, 255, 0.08)'}; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+            <div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <span class="badge" style="font-size: 0.65rem; padding: 2px 8px; margin: 0;">${escAttr(p.badge || 'PLAN')}</span>
+                    ${p.highlighted ? '<span style="font-size: 0.68rem; color: #34d399; font-weight: 600;">★ Featured</span>' : ''}
+                </div>
+                <div style="font-weight: 700; color: #fff; font-size: 0.98rem;">${escAttr(p.name)}</div>
+                <div style="font-size: 0.76rem; color: var(--text-dim); margin-bottom: 10px;">${escAttr(p.subtitle || '')}</div>
+                <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 8px 10px; font-size: 0.75rem; display: flex; flex-direction: column; gap: 4px;">
+                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Monthly:</span><span style="color: #34d399; font-weight: 600;">${escAttr(p.monthly_fee || 'N/A')}</span></div>
+                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Yearly:</span><span style="color: #38bdf8; font-weight: 600;">${escAttr(p.yearly_fee || 'N/A')}</span></div>
+                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Lifetime:</span><span style="color: #c084fc; font-weight: 600;">${escAttr(p.lifetime_fee || 'N/A')}</span></div>
+                    <div style="display: flex; justify-content: space-between; margin-top: 2px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 4px;"><span style="color: var(--text-dim);">Limits:</span><span style="color: #fff;">${escAttr(p.limits || '-')}</span></div>
+                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Lease:</span><span style="color: #fff;">${escAttr(p.offline_lease || '30 Days')}</span></div>
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button type="button" onclick="openPricingPlanEditor('${type}', ${idx})" class="btn-outline" style="flex: 1; padding: 6px; font-size: 0.75rem; border-color: rgba(99,102,241,0.45); color: #a5b4fc; display: inline-flex; justify-content: center; align-items: center; gap: 4px;"><i data-lucide="edit" style="width: 12px;"></i> Edit Plan</button>
+                <button type="button" onclick="deletePricingPlanItem('${type}', ${idx})" class="btn-outline" style="flex: 1; padding: 6px; font-size: 0.75rem; border-color: rgba(239,68,68,0.45); color: #fca5a5; display: inline-flex; justify-content: center; align-items: center; gap: 4px;"><i data-lucide="trash-2" style="width: 12px;"></i> Delete</button>
+            </div>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
 }
 
 // Icons mapping
@@ -87,6 +438,7 @@ async function loadSoftware() {
         let data = [];
         softSnapshot.forEach(doc => {
             const app = { id: doc.id, ...doc.data() };
+            if (app.type === 'site_config' || doc.id === 'site_footer_config' || doc.id === 'site_about_config') return;
             app.screenshots = screenshotsMap[app.id] || [];
             data.push(app);
         });
@@ -327,6 +679,85 @@ function updateLogoPreview(input, type) {
     }
 }
 
+function resolveAdminImgUrl(url) {
+    if (url && !url.startsWith('http') && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/')) {
+        return '../' + url;
+    }
+    return url;
+}
+
+function renderHeroImagePreview() {
+    const preview = document.getElementById('pc-hero-preview');
+    const iconContainer = document.getElementById('pc-hero-icon-container');
+    const clearBtn = document.getElementById('pc-hero-clear-btn');
+    const statusText = document.getElementById('pc-hero-status-text');
+    if (!preview || !iconContainer) return;
+
+    let displaySrc = '';
+    if (formHeroImage) {
+        if (formHeroImage.type === 'screenshot' && formScreenshots[formHeroImage.index]) {
+            displaySrc = resolveAdminImgUrl(formScreenshots[formHeroImage.index].url);
+        } else if (formHeroImage.url) {
+            displaySrc = resolveAdminImgUrl(formHeroImage.url);
+        }
+    }
+
+    if (displaySrc) {
+        preview.src = displaySrc;
+        preview.style.display = 'block';
+        iconContainer.style.display = 'none';
+        if (clearBtn) clearBtn.style.display = 'inline-flex';
+        if (statusText) {
+            statusText.textContent = formHeroImage.type === 'screenshot'
+                ? 'Selected from screenshots (highlighted with ★ below). Will appear as the large hero image on the website.'
+                : 'Custom hero image selected. Will appear as the large hero image on the website.';
+        }
+    } else {
+        preview.src = '';
+        preview.style.display = 'none';
+        iconContainer.style.display = 'flex';
+        if (clearBtn) clearBtn.style.display = 'none';
+        if (statusText) {
+            statusText.textContent = 'Upload a dedicated large image to display at the top of the PC Software page, or click the ★ button on any screenshot below.';
+        }
+    }
+}
+
+function updateHeroImageUpload(input) {
+    if (input.files && input.files[0]) {
+        const file = input.files[0];
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            formHeroImage = { type: 'file', file: file, url: e.target.result };
+            renderHeroImagePreview();
+            renderScreenshots('pc');
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+function selectHeroFromScreenshot(idx) {
+    const item = formScreenshots[idx];
+    if (!item) return;
+    const input = document.getElementById('pc-hero-image-input');
+    if (input) input.value = '';
+    formHeroImage = {
+        type: 'screenshot',
+        index: idx,
+        url: item.existing ? item.url : null
+    };
+    renderHeroImagePreview();
+    renderScreenshots('pc');
+}
+
+function clearHeroImage() {
+    const input = document.getElementById('pc-hero-image-input');
+    if (input) input.value = '';
+    formHeroImage = null;
+    renderHeroImagePreview();
+    renderScreenshots('pc');
+}
+
 function addScreenshots(input, type) {
     if (input.files && input.files.length > 0) {
         Array.from(input.files).forEach(file => {
@@ -343,6 +774,14 @@ function addScreenshots(input, type) {
 
 function removeScreenshot(idx, type) {
     formScreenshots.splice(idx, 1);
+    if (type === 'pc' && formHeroImage && formHeroImage.type === 'screenshot') {
+        if (formHeroImage.index === idx) {
+            formHeroImage = null;
+            renderHeroImagePreview();
+        } else if (formHeroImage.index > idx) {
+            formHeroImage.index -= 1;
+        }
+    }
     renderScreenshots(type);
 }
 
@@ -352,33 +791,54 @@ function renderScreenshots(type) {
     previewContainer.innerHTML = '';
     
     formScreenshots.forEach((s, idx) => {
+        const isHeroSelected = type === 'pc' && formHeroImage && formHeroImage.type === 'screenshot' && formHeroImage.index === idx;
         const wrapper = document.createElement('div');
         wrapper.style.position = 'relative';
         wrapper.style.display = 'inline-block';
         wrapper.style.flexShrink = '0';
         
         const img = document.createElement('img');
-        let displayUrl = s.url;
-        if (displayUrl && !displayUrl.startsWith('http') && !displayUrl.startsWith('blob:') && !displayUrl.startsWith('/')) {
-            displayUrl = '../' + displayUrl;
-        }
-        img.src = displayUrl;
-        img.style.width = '36px';
-        img.style.height = '36px';
+        img.src = resolveAdminImgUrl(s.url);
+        img.style.width = type === 'pc' ? '76px' : '36px';
+        img.style.height = type === 'pc' ? '52px' : '36px';
         img.style.objectFit = 'cover';
-        img.style.borderRadius = '6px';
-        img.style.border = '1px solid rgba(255,255,255,0.2)';
+        img.style.borderRadius = '8px';
+        img.style.border = isHeroSelected ? '2px solid #f59e0b' : '1px solid rgba(255,255,255,0.2)';
+        if (isHeroSelected) {
+            img.style.boxShadow = '0 0 12px rgba(245, 158, 11, 0.45)';
+        }
+
+        if (type === 'pc') {
+            const heroBtn = document.createElement('div');
+            heroBtn.title = isHeroSelected ? 'Selected as Hero Image' : 'Set as Hero Image';
+            heroBtn.innerHTML = '<i data-lucide="star" style="width:11px; height:11px; fill:' + (isHeroSelected ? '#000' : 'none') + ';"></i>';
+            heroBtn.style.position = 'absolute';
+            heroBtn.style.top = '-5px';
+            heroBtn.style.left = '-5px';
+            heroBtn.style.background = isHeroSelected ? '#f59e0b' : 'rgba(15, 23, 42, 0.9)';
+            heroBtn.style.color = isHeroSelected ? '#000' : '#fbbf24';
+            heroBtn.style.border = '1px solid rgba(251, 191, 36, 0.5)';
+            heroBtn.style.borderRadius = '50%';
+            heroBtn.style.width = '20px';
+            heroBtn.style.height = '20px';
+            heroBtn.style.display = 'flex';
+            heroBtn.style.alignItems = 'center';
+            heroBtn.style.justifyContent = 'center';
+            heroBtn.style.cursor = 'pointer';
+            heroBtn.onclick = () => selectHeroFromScreenshot(idx);
+            wrapper.appendChild(heroBtn);
+        }
         
         const closeBtn = document.createElement('div');
         closeBtn.innerHTML = '<i data-lucide="x" style="width:10px; height:10px; stroke-width: 3px;"></i>';
         closeBtn.style.position = 'absolute';
-        closeBtn.style.top = '-4px';
-        closeBtn.style.right = '-4px';
+        closeBtn.style.top = '-5px';
+        closeBtn.style.right = '-5px';
         closeBtn.style.background = 'var(--danger)';
         closeBtn.style.color = 'white';
         closeBtn.style.borderRadius = '50%';
-        closeBtn.style.width = '16px';
-        closeBtn.style.height = '16px';
+        closeBtn.style.width = '18px';
+        closeBtn.style.height = '18px';
         closeBtn.style.display = 'flex';
         closeBtn.style.alignItems = 'center';
         closeBtn.style.justifyContent = 'center';
@@ -458,6 +918,7 @@ function openModal(type) {
     formFeatures = [];
     formReqs = [];
     formScreenshots = [];
+    formHeroImage = null;
     renderFeatures(type);
     renderReqs(type);
     renderScreenshots(type);
@@ -476,43 +937,38 @@ function openModal(type) {
     document.getElementById(type + '-app-order').value = '0';
     
     if (type === 'pc') {
+        const heroInput = document.getElementById('pc-hero-image-input');
+        if (heroInput) heroInput.value = '';
+        renderHeroImagePreview();
+        populateIncludedMobileDropdown('');
+        includedBonusLogoUrl = '';
+        updateIncludedLogoPreviewUI('');
         document.getElementById('pc-app-features-subtitle').value = '';
         document.getElementById('pc-app-has-included').checked = false;
         document.getElementById('pc-included-app-fields').style.display = 'none';
         document.getElementById('pc-included-app-title').value = '';
         document.getElementById('pc-included-app-desc').value = '';
         document.getElementById('pc-included-app-features').value = '';
+        document.getElementById('pc-included-app-download-link').value = '';
         document.getElementById('pc-included-app-logo').value = '';
         document.getElementById('pc-included-app-logo-name').textContent = 'No file chosen';
+        clearIncludedShowcasePhoto(1);
+        clearIncludedShowcasePhoto(2);
     } else {
         document.getElementById('mobile-app-note').value = '';
     }
 
+    initPricingBuilder(type, false, '', []);
+
     const modal = document.getElementById(type + '-app-modal');
-    modal.style.display = 'flex';
-    setTimeout(() => {
-        modal.style.opacity = '1';
-        modal.style.pointerEvents = 'auto';
-    }, 10);
+    animateOpenModal(modal);
     
     if(type === 'mobile') updateLivePreview();
 }
 
 function closeModal() {
-    const pcModal = document.getElementById('pc-app-modal');
-    const mobileModal = document.getElementById('mobile-app-modal');
-    
-    if(pcModal && pcModal.style.display !== 'none') {
-        pcModal.style.opacity = '0';
-        pcModal.style.pointerEvents = 'none';
-        setTimeout(() => { pcModal.style.display = 'none'; }, 400);
-    }
-    
-    if(mobileModal && mobileModal.style.display !== 'none') {
-        mobileModal.style.opacity = '0';
-        mobileModal.style.pointerEvents = 'none';
-        setTimeout(() => { mobileModal.style.display = 'none'; }, 400);
-    }
+    animateCloseModal(document.getElementById('pc-app-modal'));
+    animateCloseModal(document.getElementById('mobile-app-modal'));
 }
 
 async function editApp(id) {
@@ -536,19 +992,37 @@ async function editApp(id) {
         if (parsed.included_app) {
             document.getElementById('pc-app-has-included').checked = true;
             document.getElementById('pc-included-app-fields').style.display = 'block';
+            populateIncludedMobileDropdown(parsed.included_app.linked_app_id || '');
             document.getElementById('pc-included-app-title').value = parsed.included_app.title || '';
             document.getElementById('pc-included-app-desc').value = parsed.included_app.desc || '';
             document.getElementById('pc-included-app-features').value = parsed.included_app.features ? parsed.included_app.features.join(', ') : '';
+            document.getElementById('pc-included-app-download-link').value = parsed.included_app.download_link || '';
+            includedBonusLogoUrl = parsed.included_app.logo_url || '';
+            updateIncludedLogoPreviewUI(includedBonusLogoUrl);
             document.getElementById('pc-included-app-logo').value = '';
-            document.getElementById('pc-included-app-logo-name').textContent = 'No file chosen';
+            document.getElementById('pc-included-app-logo-name').textContent = includedBonusLogoUrl ? 'Existing logo loaded' : 'No file chosen';
+            [1, 2].forEach(num => {
+                const imgVal = parsed.included_app['image_' + num] || '';
+                const fIn = document.getElementById(`pc-included-photo-${num}-file`);
+                const uIn = document.getElementById(`pc-included-photo-${num}-url`);
+                if (fIn) fIn.value = '';
+                if (uIn) uIn.value = imgVal;
+                updateIncludedShowcasePreview(num, imgVal);
+            });
         } else {
             document.getElementById('pc-app-has-included').checked = false;
             document.getElementById('pc-included-app-fields').style.display = 'none';
+            populateIncludedMobileDropdown('');
             document.getElementById('pc-included-app-title').value = '';
             document.getElementById('pc-included-app-desc').value = '';
             document.getElementById('pc-included-app-features').value = '';
+            document.getElementById('pc-included-app-download-link').value = '';
+            includedBonusLogoUrl = '';
+            updateIncludedLogoPreviewUI('');
             document.getElementById('pc-included-app-logo').value = '';
             document.getElementById('pc-included-app-logo-name').textContent = 'No file chosen';
+            clearIncludedShowcasePhoto(1);
+            clearIncludedShowcasePhoto(2);
         }
     } else {
         document.getElementById('mobile-app-note').value = parsed.special_note;
@@ -565,6 +1039,11 @@ async function editApp(id) {
         formReqs = parsed.system_requirements || [];
         renderReqs(type);
     }
+
+    const initialPlans = window.NexdvSiteSections
+        ? window.NexdvSiteSections.getEffectivePricingPlans(app.title, parsed)
+        : (parsed.pricing_plans || []);
+    initPricingBuilder(type, parsed.payment_required, parsed.payment_instructions, initialPlans);
     
     if (app.image_url) {
         document.getElementById(type + '-logo-preview').src = app.image_url;
@@ -577,18 +1056,40 @@ async function editApp(id) {
 
     formScreenshots = [];
     const screenSnapshot = await window.firebaseDb.collection('screenshots').where('software_id', '==', id).get();
+    const rawScreens = [];
     screenSnapshot.forEach(doc => {
-        const s = doc.data();
+        rawScreens.push({ id: doc.id, ...doc.data() });
+    });
+    rawScreens.sort((a, b) => {
+        const orderA = a.order_index ?? 9999;
+        const orderB = b.order_index ?? 9999;
+        if (orderA !== orderB) return orderA - orderB;
+        return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    });
+    rawScreens.forEach(s => {
         formScreenshots.push({ url: s.image_url, existing: true });
     });
+
+    if (type === 'pc') {
+        const heroInput = document.getElementById('pc-hero-image-input');
+        if (heroInput) heroInput.value = '';
+        if (parsed.hero_image_url) {
+            const matchedIdx = formScreenshots.findIndex(s => s.url === parsed.hero_image_url);
+            if (matchedIdx !== -1) {
+                formHeroImage = { type: 'screenshot', index: matchedIdx, url: parsed.hero_image_url };
+            } else {
+                formHeroImage = { type: 'url', url: parsed.hero_image_url };
+            }
+        } else {
+            formHeroImage = null;
+        }
+        renderHeroImagePreview();
+    }
+
     renderScreenshots(type);
 
     const modal = document.getElementById(type + '-app-modal');
-    modal.style.display = 'flex';
-    setTimeout(() => {
-        modal.style.opacity = '1';
-        modal.style.pointerEvents = 'auto';
-    }, 10);
+    animateOpenModal(modal);
     
     if(type === 'mobile') updateLivePreview();
 }
@@ -599,12 +1100,7 @@ window.deleteApp = function(id) {
     window.appToDelete = id;
     const modal = document.getElementById('delete-confirm-modal');
     if(modal) {
-        modal.style.display = 'flex';
-        modal.classList.remove('hidden');
-        setTimeout(() => {
-            modal.style.opacity = '1';
-            modal.style.pointerEvents = 'auto';
-        }, 10);
+        animateOpenModal(modal);
         if(window.lucide) lucide.createIcons();
     } else {
         if(confirm("Are you sure you want to delete this app?")) {
@@ -615,15 +1111,7 @@ window.deleteApp = function(id) {
 
 window.closeDeleteConfirm = function() {
     window.appToDelete = null;
-    const modal = document.getElementById('delete-confirm-modal');
-    if(modal) {
-        modal.style.opacity = '0';
-        modal.style.pointerEvents = 'none';
-        modal.classList.add('hidden');
-        setTimeout(() => {
-            modal.style.display = 'none';
-        }, 400);
-    }
+    animateCloseModal(document.getElementById('delete-confirm-modal'));
 }
 
 window.executeDeleteAction = async function(id = null) {
@@ -694,11 +1182,17 @@ async function saveApp(type) {
         featuresSubtitle = document.getElementById('pc-app-features-subtitle').value;
         if (document.getElementById('pc-app-has-included').checked) {
             includedApp = {
+                linked_app_id: document.getElementById('pc-included-app-linked-id')?.value || '',
                 title: document.getElementById('pc-included-app-title').value,
                 desc: document.getElementById('pc-included-app-desc').value,
-                features: document.getElementById('pc-included-app-features').value.split(',').map(s => s.trim()).filter(s => s)
+                features: document.getElementById('pc-included-app-features').value.split(',').map(s => s.trim()).filter(s => s),
+                download_link: (document.getElementById('pc-included-app-download-link')?.value || '').trim(),
+                image_1: (document.getElementById('pc-included-photo-1-url')?.value || '').trim(),
+                image_2: (document.getElementById('pc-included-photo-2-url')?.value || '').trim()
             };
-            if(id) {
+            if (includedBonusLogoUrl) {
+                includedApp.logo_url = includedBonusLogoUrl;
+            } else if (id) {
                 const existingApp = currentSoftware.find(s => s.id === id);
                 if (existingApp) {
                     const parsedEx = parseDescription(existingApp.description);
@@ -713,20 +1207,38 @@ async function saveApp(type) {
     }
     
     let isLiveState = true;
+    let existingVersion = "1.0";
+    let existingShortDesc = "";
     if (id) {
         const existingApp = currentSoftware.find(s => s.id === id);
         if (existingApp) {
             isLiveState = parseDescription(existingApp.description).is_live;
+            if (existingApp.version) existingVersion = existingApp.version;
+            if (existingApp.short_description) existingShortDesc = existingApp.short_description;
         }
     }
-    
-    const descriptionJson = JSON.stringify({
+
+    let heroImageUrl = "";
+    if (type === 'pc' && formHeroImage) {
+        if (formHeroImage.type === 'url' || (formHeroImage.type === 'screenshot' && formHeroImage.url)) {
+            heroImageUrl = formHeroImage.url;
+        }
+    }
+
+    const paymentRequired = Boolean(document.getElementById(type + '-app-payment-required')?.checked);
+    const paymentInstructions = (document.getElementById(type + '-app-payment-instructions')?.value || '').trim();
+
+    const buildDescriptionJson = () => JSON.stringify({
         description: descText,
         features: formFeatures,
         system_requirements: type === 'pc' ? formReqs : [],
         features_subtitle: featuresSubtitle,
         special_note: specialNote,
         included_app: includedApp,
+        hero_image_url: type === 'pc' ? heroImageUrl : "",
+        payment_required: paymentRequired,
+        payment_instructions: paymentInstructions,
+        pricing_plans: formPricingPlans,
         download_link: link,
         category: category,
         coming_soon: isComingSoon,
@@ -737,13 +1249,14 @@ async function saveApp(type) {
     const payload = {
         title: title,
         type: type,
-        version: "1.0",
-        short_description: "",
-        description: descriptionJson,
+        version: existingVersion,
+        short_description: existingShortDesc,
+        description: buildDescriptionJson(),
         updated_at: new Date().toISOString()
     };
 
     let savedSoftwareId = id;
+    let descriptionDirty = false;
 
     try {
         if (id) {
@@ -765,31 +1278,41 @@ async function saveApp(type) {
                 showToast("Logo upload failed: " + uploadError.message, 'error');
             }
         }
+
+        // Handle Custom Hero Image Upload if type is PC via ImgBB
+        if (type === 'pc' && formHeroImage && formHeroImage.type === 'file' && formHeroImage.file && savedSoftwareId) {
+            try {
+                heroImageUrl = await window.uploadToImgBB(formHeroImage.file);
+                descriptionDirty = true;
+            } catch (heroUploadError) {
+                console.error("Hero image upload error:", heroUploadError);
+                showToast("Hero image upload failed: " + heroUploadError.message, 'error');
+            }
+        }
         
-        // Handle Bonus App Logo Upload if type is PC via ImgBB
-        if (type === 'pc' && includedApp) {
+        // Handle Bonus App Logo & 2 Showcase Photos Upload if type is PC via ImgBB
+        if (type === 'pc' && includedApp && savedSoftwareId) {
             const bonusLogoFile = document.getElementById('pc-included-app-logo').files[0];
-            if (bonusLogoFile && savedSoftwareId) {
+            if (bonusLogoFile) {
                 try {
                     const uploadedBonusUrl = await window.uploadToImgBB(bonusLogoFile);
                     includedApp.logo_url = uploadedBonusUrl;
-                    
-                    const updatedDescriptionJson = JSON.stringify({
-                        description: descText,
-                        features: formFeatures,
-                        system_requirements: formReqs,
-                        features_subtitle: featuresSubtitle,
-                        special_note: specialNote,
-                        included_app: includedApp,
-                        download_link: link,
-                        category: category,
-                        coming_soon: isComingSoon,
-                        order_index: orderIndex,
-                        is_live: isLiveState
-                    });
-                    await window.firebaseDb.collection('software').doc(savedSoftwareId).update({ description: updatedDescriptionJson });
+                    descriptionDirty = true;
                 } catch (bUploadError) {
                     console.error("Bonus Logo upload error:", bUploadError);
+                }
+            }
+            for (const num of [1, 2]) {
+                const showcaseFile = document.getElementById(`pc-included-photo-${num}-file`)?.files[0];
+                if (showcaseFile) {
+                    try {
+                        const uploadedShowcaseUrl = await window.uploadToImgBB(showcaseFile);
+                        includedApp[`image_${num}`] = uploadedShowcaseUrl;
+                        descriptionDirty = true;
+                    } catch (shUploadError) {
+                        console.error(`Bonus showcase photo ${num} upload error:`, shUploadError);
+                        showToast(`Showcase photo ${num} upload failed: ` + shUploadError.message, 'error');
+                    }
                 }
             }
         }
@@ -804,26 +1327,39 @@ async function saveApp(type) {
             
             for(let i=0; i<formScreenshots.length; i++) {
                 const sItem = formScreenshots[i];
+                let resolvedScreenUrl = null;
                 
                 if (sItem.file) {
                     try {
-                        const sUrl = await window.uploadToImgBB(sItem.file);
+                        resolvedScreenUrl = await window.uploadToImgBB(sItem.file);
                         await window.firebaseDb.collection('screenshots').add({
                             software_id: savedSoftwareId,
-                            image_url: sUrl,
+                            image_url: resolvedScreenUrl,
+                            order_index: i,
                             created_at: new Date().toISOString()
                         });
                     } catch (sUploadError) {
                         console.error("Screenshot upload error:", sUploadError);
                     }
                 } else if (sItem.url && sItem.existing) {
+                    resolvedScreenUrl = sItem.url;
                     await window.firebaseDb.collection('screenshots').add({
                         software_id: savedSoftwareId,
                         image_url: sItem.url,
+                        order_index: i,
                         created_at: new Date().toISOString()
                     });
                 }
+
+                if (type === 'pc' && resolvedScreenUrl && formHeroImage && formHeroImage.type === 'screenshot' && formHeroImage.index === i) {
+                    heroImageUrl = resolvedScreenUrl;
+                    descriptionDirty = true;
+                }
             }
+        }
+
+        if (descriptionDirty && savedSoftwareId) {
+            await window.firebaseDb.collection('software').doc(savedSoftwareId).update({ description: buildDescriptionJson() });
         }
 
         closeModal();
@@ -882,20 +1418,11 @@ function openAdminGallery(id, title) {
         grid.innerHTML = '<div style="color: var(--text-dim); text-align: center; grid-column: 1 / -1; padding: 40px;">No screenshots available.</div>';
     }
     
-    modal.style.display = 'flex';
-    setTimeout(() => {
-        modal.style.opacity = '1';
-        modal.style.pointerEvents = 'auto';
-    }, 10);
+    animateOpenModal(modal);
 }
 
 function closeAdminGallery() {
-    const modal = document.getElementById('admin-gallery-modal');
-    modal.style.opacity = '0';
-    modal.style.pointerEvents = 'none';
-    setTimeout(() => {
-        modal.style.display = 'none';
-    }, 400);
+    animateCloseModal(document.getElementById('admin-gallery-modal'));
 }
 
 async function loadMessages() {
@@ -956,12 +1483,7 @@ window.viewMessage = async function(id) {
     document.getElementById('view-message-reply-btn').href = `mailto:${msg.email}?subject=Reply to your inquiry on NexDV`;
     
     const modal = document.getElementById('view-message-modal');
-    modal.style.display = 'flex';
-    modal.classList.remove('hidden');
-    setTimeout(() => {
-        modal.style.opacity = '1';
-        modal.style.pointerEvents = 'auto';
-    }, 10);
+    animateOpenModal(modal);
     
     if (!msg.is_read) {
         msg.is_read = true;
@@ -975,15 +1497,7 @@ window.viewMessage = async function(id) {
 }
 
 window.closeViewMessage = function() {
-    const modal = document.getElementById('view-message-modal');
-    if(modal) {
-        modal.style.opacity = '0';
-        modal.style.pointerEvents = 'none';
-        modal.classList.add('hidden');
-        setTimeout(() => {
-            modal.style.display = 'none';
-        }, 400);
-    }
+    animateCloseModal(document.getElementById('view-message-modal'));
 }
 
 async function deleteMessage(id) {
@@ -1004,7 +1518,7 @@ function switchTab(tab) {
     const targetNav = document.getElementById('nav-' + tab);
     if (targetNav) targetNav.classList.add('active');
     
-    const tabs = ['pc', 'mobile', 'messages'];
+    const tabs = ['pc', 'mobile', 'orders', 'users', 'footer', 'about', 'messages'];
     tabs.forEach(t => {
         const el = document.getElementById('tab-' + t);
         if (el) {
@@ -1023,17 +1537,16 @@ function switchTab(tab) {
             }
         }
     });
+    if (tab === 'footer') renderFooterPreview();
+    if (tab === 'about') renderAboutPreview();
+    if (tab === 'orders') renderOrdersList();
+    if (tab === 'users') renderUsersList();
 }
 
 window.logout = function() {
     const modal = document.getElementById('logout-confirm-modal');
     if(modal) {
-        modal.style.display = 'flex';
-        modal.classList.remove('hidden');
-        setTimeout(() => {
-            modal.style.opacity = '1';
-            modal.style.pointerEvents = 'auto';
-        }, 10);
+        animateOpenModal(modal);
         if(window.lucide) lucide.createIcons();
     } else {
         if(confirm("Are you sure you want to log out?")) {
@@ -1043,15 +1556,7 @@ window.logout = function() {
 }
 
 window.closeLogoutConfirm = function() {
-    const modal = document.getElementById('logout-confirm-modal');
-    if(modal) {
-        modal.style.opacity = '0';
-        modal.style.pointerEvents = 'none';
-        setTimeout(() => {
-            modal.style.display = 'none';
-            modal.classList.add('hidden');
-        }, 300);
-    }
+    animateCloseModal(document.getElementById('logout-confirm-modal'));
 }
 
 window.executeLogoutAction = async function() {
@@ -1074,18 +1579,984 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 if (window.lucide) lucide.createIcons();
 
+// --- Footer & About Page Settings Management ---
+let footerConfigState = null;
+let aboutConfigState = null;
+
+function escAttr(val) {
+    if (window.NexdvSiteSections) return window.NexdvSiteSections.escapeSiteHtml(val);
+    return String(val || '').replace(/"/g, '&quot;');
+}
+
+async function loadFooterSettings() {
+    if (!window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+    footerConfigState = S.cloneConfig(S.DEFAULT_FOOTER_CONFIG);
+
+    if (window.firebaseDb) {
+        try {
+            const docSnap = await window.firebaseDb.collection('software').doc(S.FOOTER_DOC_ID).get();
+            if (docSnap.exists) {
+                const raw = docSnap.data().description ? JSON.parse(docSnap.data().description) : docSnap.data();
+                footerConfigState = S.normalizeFooterConfig(raw);
+            }
+        } catch (err) {
+            console.error('Error loading footer settings:', err);
+        }
+    }
+    populateFooterEditor();
+}
+
+function populateFooterEditor() {
+    if (!footerConfigState || !window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || '';
+    };
+    setVal('footer-brand-name', footerConfigState.brand_name);
+    setVal('footer-logo-url', footerConfigState.logo_url);
+    setVal('footer-brand-desc', footerConfigState.brand_desc);
+    setVal('footer-copyright', footerConfigState.copyright_text);
+
+    const logoPreview = document.getElementById('footer-logo-preview');
+    if (logoPreview) {
+        logoPreview.src = S.resolveSiteAssetUrl(footerConfigState.logo_url || S.DEFAULT_FOOTER_CONFIG.logo_url, '../');
+    }
+
+    renderFooterSocialEditor();
+    renderFooterColumnsEditor();
+    renderFooterPreview();
+}
+
+function renderFooterPreview() {
+    const previewEl = document.getElementById('footer-live-preview');
+    if (!previewEl || !footerConfigState || !window.NexdvSiteSections) return;
+    window.NexdvSiteSections.renderFooterInto(previewEl, footerConfigState, { basePath: '../', isPreview: true });
+}
+
+window.onFooterFieldInput = function () {
+    if (!footerConfigState) return;
+    footerConfigState.brand_name = document.getElementById('footer-brand-name')?.value || '';
+    footerConfigState.logo_url = document.getElementById('footer-logo-url')?.value || '';
+    footerConfigState.brand_desc = document.getElementById('footer-brand-desc')?.value || '';
+    footerConfigState.copyright_text = document.getElementById('footer-copyright')?.value || '';
+
+    const logoPreview = document.getElementById('footer-logo-preview');
+    if (logoPreview && window.NexdvSiteSections) {
+        logoPreview.src = window.NexdvSiteSections.resolveSiteAssetUrl(footerConfigState.logo_url || window.NexdvSiteSections.DEFAULT_FOOTER_CONFIG.logo_url, '../');
+    }
+    renderFooterPreview();
+};
+
+window.uploadFooterLogoFile = async function (input) {
+    if (!input.files || !input.files[0]) return;
+    try {
+        showToast('Uploading footer logo...', 'success');
+        const url = await window.uploadToImgBB(input.files[0]);
+        footerConfigState.logo_url = url;
+        const urlInput = document.getElementById('footer-logo-url');
+        if (urlInput) urlInput.value = url;
+        const logoPreview = document.getElementById('footer-logo-preview');
+        if (logoPreview) logoPreview.src = url;
+        renderFooterPreview();
+        showToast('Footer logo uploaded!', 'success');
+    } catch (err) {
+        showToast('Upload failed: ' + err.message, 'error');
+    } finally {
+        input.value = '';
+    }
+};
+
+function renderFooterSocialEditor() {
+    const container = document.getElementById('footer-social-editor');
+    if (!container || !footerConfigState) return;
+    const platforms = ['facebook', 'whatsapp', 'mail', 'youtube', 'instagram', 'github', 'linkedin', 'phone', 'globe'];
+    container.innerHTML = (footerConfigState.social_links || []).map((s, idx) => `
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);">
+            <select class="premium-input" style="width: 150px; padding: 10px 12px !important;" onchange="updateFooterSocial(${idx}, 'icon', this.value)">
+                ${platforms.map(p => `<option value="${p}" ${(s.icon || 'globe') === p ? 'selected' : ''} style="background:#0f172a; color:#fff;">${p.toUpperCase()}</option>`).join('')}
+            </select>
+            <input type="text" class="premium-input" style="flex: 1; min-width: 140px; padding: 10px 14px !important;" placeholder="Label (e.g. Facebook)" value="${escAttr(s.title)}" oninput="updateFooterSocial(${idx}, 'title', this.value)">
+            <input type="text" class="premium-input" style="flex: 2; min-width: 220px; padding: 10px 14px !important;" placeholder="URL (https://... or mailto:...)" value="${escAttr(s.url)}" oninput="updateFooterSocial(${idx}, 'url', this.value)">
+            <button class="btn-outline" onclick="removeFooterSocial(${idx})" style="padding: 10px 12px; border-color: rgba(239,68,68,0.4); color: #fca5a5;" title="Delete"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+    if (window.NexdvSiteSections?.enhanceCustomSelects) {
+        window.NexdvSiteSections.enhanceCustomSelects(container);
+    }
+}
+
+window.updateFooterSocial = function (idx, field, val) {
+    if (!footerConfigState?.social_links[idx]) return;
+    footerConfigState.social_links[idx][field] = val;
+    renderFooterPreview();
+};
+
+window.addFooterSocial = function () {
+    if (!footerConfigState) return;
+    footerConfigState.social_links.push({ title: 'Website', icon: 'globe', url: 'https://' });
+    renderFooterSocialEditor();
+    renderFooterPreview();
+};
+
+window.removeFooterSocial = function (idx) {
+    if (!footerConfigState) return;
+    footerConfigState.social_links.splice(idx, 1);
+    renderFooterSocialEditor();
+    renderFooterPreview();
+};
+
+function renderFooterColumnsEditor() {
+    const container = document.getElementById('footer-columns-editor');
+    if (!container || !footerConfigState) return;
+    container.innerHTML = (footerConfigState.columns || []).map((col, colIdx) => `
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <input type="text" class="premium-input" style="flex: 1; padding: 10px 14px !important; font-weight: 600;" placeholder="Column Title" value="${escAttr(col.title)}" oninput="updateFooterColTitle(${colIdx}, this.value)">
+                <button class="btn-outline" onclick="removeFooterColumn(${colIdx})" style="padding: 10px 12px; border-color: rgba(239,68,68,0.4); color: #fca5a5;" title="Delete Column"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                ${(col.links || []).map((lnk, lnkIdx) => `
+                    <div style="background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <input type="text" class="premium-input" style="flex: 1; padding: 8px 12px !important; font-size: 0.85rem !important;" placeholder="Link Text" value="${escAttr(lnk.label)}" oninput="updateFooterLink(${colIdx}, ${lnkIdx}, 'label', this.value)">
+                            <button class="btn-outline" onclick="moveFooterLink(${colIdx}, ${lnkIdx}, -1)" style="padding: 6px 8px; border-color: rgba(255,255,255,0.15); color: var(--text-dim);" title="Move Up"><i data-lucide="chevron-up" style="width: 14px; height: 14px;"></i></button>
+                            <button class="btn-outline" onclick="moveFooterLink(${colIdx}, ${lnkIdx}, 1)" style="padding: 6px 8px; border-color: rgba(255,255,255,0.15); color: var(--text-dim);" title="Move Down"><i data-lucide="chevron-down" style="width: 14px; height: 14px;"></i></button>
+                            <button class="btn-outline" onclick="removeFooterLink(${colIdx}, ${lnkIdx})" style="padding: 6px 8px; border-color: rgba(239,68,68,0.4); color: #fca5a5;" title="Delete Link"><i data-lucide="x" style="width: 14px; height: 14px;"></i></button>
+                        </div>
+                        <input type="text" class="premium-input" style="width: 100%; padding: 8px 12px !important; font-size: 0.82rem !important;" placeholder="URL (e.g. pc.html or https://...)" value="${escAttr(lnk.url)}" oninput="updateFooterLink(${colIdx}, ${lnkIdx}, 'url', this.value)">
+                        <div style="display: flex; gap: 16px; font-size: 0.78rem; color: var(--text-dim); align-items: center;">
+                            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                <input type="checkbox" ${lnk.highlight ? 'checked' : ''} onchange="updateFooterLink(${colIdx}, ${lnkIdx}, 'highlight', this.checked)"> Blue Highlight
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                <input type="checkbox" ${lnk.new_tab ? 'checked' : ''} onchange="updateFooterLink(${colIdx}, ${lnkIdx}, 'new_tab', this.checked)"> New Tab
+                            </label>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            <button class="btn-outline" onclick="addFooterLink(${colIdx})" style="width: 100%; padding: 8px; font-size: 0.82rem; border-color: rgba(59,130,246,0.35); color: #93c5fd; display: inline-flex; justify-content: center; align-items: center; gap: 6px;"><i data-lucide="plus" style="width: 14px;"></i> Add Link to ${escAttr(col.title || 'Column')}</button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+window.updateFooterColTitle = function (colIdx, val) {
+    if (!footerConfigState?.columns[colIdx]) return;
+    footerConfigState.columns[colIdx].title = val;
+    renderFooterPreview();
+};
+
+window.addFooterColumn = function () {
+    if (!footerConfigState) return;
+    footerConfigState.columns.push({ title: 'New Column', links: [{ label: 'New Link', url: '#', highlight: false, new_tab: false }] });
+    renderFooterColumnsEditor();
+    renderFooterPreview();
+};
+
+window.removeFooterColumn = function (colIdx) {
+    if (!footerConfigState) return;
+    footerConfigState.columns.splice(colIdx, 1);
+    renderFooterColumnsEditor();
+    renderFooterPreview();
+};
+
+window.addFooterLink = function (colIdx) {
+    if (!footerConfigState?.columns[colIdx]) return;
+    footerConfigState.columns[colIdx].links.push({ label: 'New Link', url: '#', highlight: false, new_tab: false });
+    renderFooterColumnsEditor();
+    renderFooterPreview();
+};
+
+window.updateFooterLink = function (colIdx, lnkIdx, field, val) {
+    const lnk = footerConfigState?.columns[colIdx]?.links[lnkIdx];
+    if (!lnk) return;
+    lnk[field] = val;
+    renderFooterPreview();
+};
+
+window.removeFooterLink = function (colIdx, lnkIdx) {
+    const col = footerConfigState?.columns[colIdx];
+    if (!col) return;
+    col.links.splice(lnkIdx, 1);
+    renderFooterColumnsEditor();
+    renderFooterPreview();
+};
+
+window.moveFooterLink = function (colIdx, lnkIdx, dir) {
+    const links = footerConfigState?.columns[colIdx]?.links;
+    if (!links) return;
+    const nextIdx = lnkIdx + dir;
+    if (nextIdx < 0 || nextIdx >= links.length) return;
+    const temp = links[lnkIdx];
+    links[lnkIdx] = links[nextIdx];
+    links[nextIdx] = temp;
+    renderFooterColumnsEditor();
+    renderFooterPreview();
+};
+
+window.resetFooterDefaults = function () {
+    if (!window.NexdvSiteSections) return;
+    footerConfigState = window.NexdvSiteSections.cloneConfig(window.NexdvSiteSections.DEFAULT_FOOTER_CONFIG);
+    populateFooterEditor();
+    showToast('Footer reset to defaults (click Save to publish)', 'success');
+};
+
+window.saveFooterSettings = async function () {
+    if (!window.firebaseDb || !window.NexdvSiteSections || !footerConfigState) return;
+    const btn = document.getElementById('footer-save-btn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader" class="spin" style="width:16px;"></i> Saving...';
+        if (window.lucide) lucide.createIcons();
+    }
+    try {
+        const S = window.NexdvSiteSections;
+        await window.firebaseDb.collection('software').doc(S.FOOTER_DOC_ID).set({
+            title: 'Site Footer Configuration',
+            type: 'site_config',
+            version: '1.0',
+            short_description: 'Footer Settings',
+            description: JSON.stringify(footerConfigState),
+            updated_at: new Date().toISOString()
+        }, { merge: true });
+        showToast('Footer settings saved and published!', 'success');
+    } catch (err) {
+        showToast('Error saving footer settings: ' + err.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="save" style="width:16px;"></i> Save Footer Settings';
+            if (window.lucide) lucide.createIcons();
+        }
+    }
+};
+
+// --- About Page Settings Management ---
+async function loadAboutSettings() {
+    if (!window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+    aboutConfigState = S.cloneConfig(S.DEFAULT_ABOUT_CONFIG);
+
+    if (window.firebaseDb) {
+        try {
+            const docSnap = await window.firebaseDb.collection('software').doc(S.ABOUT_DOC_ID).get();
+            if (docSnap.exists) {
+                const raw = docSnap.data().description ? JSON.parse(docSnap.data().description) : docSnap.data();
+                aboutConfigState = S.normalizeAboutConfig(raw);
+            }
+        } catch (err) {
+            console.error('Error loading about settings:', err);
+        }
+    }
+    populateAboutEditor();
+}
+
+function populateAboutEditor() {
+    if (!aboutConfigState || !window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || '';
+    };
+
+    setVal('about-in-hero-badge', aboutConfigState.hero_badge);
+    setVal('about-in-hero-title', aboutConfigState.hero_title);
+    setVal('about-in-hero-highlight', aboutConfigState.hero_highlight);
+    setVal('about-in-hero-subtitle', aboutConfigState.hero_subtitle);
+
+    setVal('about-in-founder-badge', aboutConfigState.founder_badge);
+    setVal('about-in-founder-name', aboutConfigState.founder_name);
+    setVal('about-in-founder-image', aboutConfigState.founder_image);
+    setVal('about-in-founder-bio', aboutConfigState.founder_bio);
+
+    const founderPreview = document.getElementById('about-founder-preview');
+    if (founderPreview) {
+        founderPreview.src = S.resolveSiteAssetUrl(aboutConfigState.founder_image || S.DEFAULT_ABOUT_CONFIG.founder_image, '../');
+    }
+
+    setVal('about-in-phil-title', aboutConfigState.philosophy_title);
+    setVal('about-in-phil-highlight', aboutConfigState.philosophy_highlight);
+    setVal('about-in-phil-subtitle', aboutConfigState.philosophy_subtitle);
+
+    setVal('about-in-mission-title', aboutConfigState.mission_title);
+    setVal('about-in-mission-highlight', aboutConfigState.mission_highlight);
+    setVal('about-in-mission-p1', aboutConfigState.mission_p1);
+    setVal('about-in-mission-p2', aboutConfigState.mission_p2);
+
+    setVal('about-in-footprint-title', aboutConfigState.footprint_title);
+    setVal('about-in-footprint-image', aboutConfigState.footprint_image);
+    setVal('about-in-footprint-desc', aboutConfigState.footprint_desc);
+
+    setVal('about-in-contact-badge', aboutConfigState.contact_badge);
+    setVal('about-in-contact-title', aboutConfigState.contact_title);
+    setVal('about-in-contact-subtitle', aboutConfigState.contact_subtitle);
+
+    setVal('about-in-cta-badge', aboutConfigState.cta_badge);
+    setVal('about-in-cta-title', aboutConfigState.cta_title);
+    setVal('about-in-cta-highlight', aboutConfigState.cta_highlight);
+    setVal('about-in-cta-desc', aboutConfigState.cta_desc);
+    setVal('about-in-cta-btn-text', aboutConfigState.cta_btn_text);
+    setVal('about-in-cta-btn-link', aboutConfigState.cta_btn_link);
+
+    renderAboutFounderLinksEditor();
+    renderAboutValuesEditor();
+    renderAboutMissionPointsEditor();
+    renderAboutStatsEditor();
+    renderAboutPreview();
+}
+
+function renderAboutPreview() {
+    const previewEl = document.getElementById('about-live-preview');
+    if (!previewEl || !aboutConfigState || !window.NexdvSiteSections) return;
+    window.NexdvSiteSections.renderAboutInto(previewEl, aboutConfigState, { basePath: '../', isPreview: true });
+    if (window.lucide) lucide.createIcons();
+}
+
+window.toggleAboutPreview = function (btn) {
+    const previewEl = document.getElementById('about-live-preview');
+    if (!previewEl) return;
+    const isHidden = previewEl.style.display === 'none';
+    previewEl.style.display = isHidden ? 'block' : 'none';
+    if (btn) btn.textContent = isHidden ? 'Hide Preview' : 'Show Preview';
+};
+
+window.onAboutFieldInput = function () {
+    if (!aboutConfigState) return;
+    const getVal = (id) => document.getElementById(id)?.value || '';
+
+    aboutConfigState.hero_badge = getVal('about-in-hero-badge');
+    aboutConfigState.hero_title = getVal('about-in-hero-title');
+    aboutConfigState.hero_highlight = getVal('about-in-hero-highlight');
+    aboutConfigState.hero_subtitle = getVal('about-in-hero-subtitle');
+
+    aboutConfigState.founder_badge = getVal('about-in-founder-badge');
+    aboutConfigState.founder_name = getVal('about-in-founder-name');
+    aboutConfigState.founder_image = getVal('about-in-founder-image');
+    aboutConfigState.founder_bio = getVal('about-in-founder-bio');
+
+    const founderPreview = document.getElementById('about-founder-preview');
+    if (founderPreview && window.NexdvSiteSections) {
+        founderPreview.src = window.NexdvSiteSections.resolveSiteAssetUrl(aboutConfigState.founder_image || window.NexdvSiteSections.DEFAULT_ABOUT_CONFIG.founder_image, '../');
+    }
+
+    aboutConfigState.philosophy_title = getVal('about-in-phil-title');
+    aboutConfigState.philosophy_highlight = getVal('about-in-phil-highlight');
+    aboutConfigState.philosophy_subtitle = getVal('about-in-phil-subtitle');
+
+    aboutConfigState.mission_title = getVal('about-in-mission-title');
+    aboutConfigState.mission_highlight = getVal('about-in-mission-highlight');
+    aboutConfigState.mission_p1 = getVal('about-in-mission-p1');
+    aboutConfigState.mission_p2 = getVal('about-in-mission-p2');
+
+    aboutConfigState.footprint_title = getVal('about-in-footprint-title');
+    aboutConfigState.footprint_image = getVal('about-in-footprint-image');
+    aboutConfigState.footprint_desc = getVal('about-in-footprint-desc');
+
+    aboutConfigState.contact_badge = getVal('about-in-contact-badge');
+    aboutConfigState.contact_title = getVal('about-in-contact-title');
+    aboutConfigState.contact_subtitle = getVal('about-in-contact-subtitle');
+
+    aboutConfigState.cta_badge = getVal('about-in-cta-badge');
+    aboutConfigState.cta_title = getVal('about-in-cta-title');
+    aboutConfigState.cta_highlight = getVal('about-in-cta-highlight');
+    aboutConfigState.cta_desc = getVal('about-in-cta-desc');
+    aboutConfigState.cta_btn_text = getVal('about-in-cta-btn-text');
+    aboutConfigState.cta_btn_link = getVal('about-in-cta-btn-link');
+
+    renderAboutPreview();
+};
+
+window.uploadAboutImage = async function (input, target) {
+    if (!input.files || !input.files[0]) return;
+    try {
+        showToast('Uploading image...', 'success');
+        const url = await window.uploadToImgBB(input.files[0]);
+        if (target === 'founder') {
+            aboutConfigState.founder_image = url;
+            const inEl = document.getElementById('about-in-founder-image');
+            if (inEl) inEl.value = url;
+            const prev = document.getElementById('about-founder-preview');
+            if (prev) prev.src = url;
+        } else if (target === 'footprint') {
+            aboutConfigState.footprint_image = url;
+            const inEl = document.getElementById('about-in-footprint-image');
+            if (inEl) inEl.value = url;
+        }
+        renderAboutPreview();
+        showToast('Image uploaded!', 'success');
+    } catch (err) {
+        showToast('Image upload failed: ' + err.message, 'error');
+    } finally {
+        input.value = '';
+    }
+};
+
+function renderAboutFounderLinksEditor() {
+    const container = document.getElementById('about-founder-links-editor');
+    if (!container || !aboutConfigState) return;
+    const icons = ['facebook', 'whatsapp', 'mail', 'globe', 'phone', 'linkedin', 'github', 'external-link'];
+    container.innerHTML = (aboutConfigState.founder_links || []).map((b, idx) => `
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);">
+            <select class="premium-input" style="width: 140px; padding: 9px 12px !important;" onchange="updateAboutFounderLink(${idx}, 'icon', this.value)">
+                ${icons.map(ic => `<option value="${ic}" ${(b.icon || 'globe') === ic ? 'selected' : ''} style="background:#0f172a; color:#fff;">${ic}</option>`).join('')}
+            </select>
+            <select class="premium-input" style="width: 120px; padding: 9px 12px !important;" onchange="updateAboutFounderLink(${idx}, 'style', this.value)">
+                <option value="outline" ${b.style !== 'primary' ? 'selected' : ''} style="background:#0f172a; color:#fff;">Outline</option>
+                <option value="primary" ${b.style === 'primary' ? 'selected' : ''} style="background:#0f172a; color:#fff;">Primary</option>
+            </select>
+            <input type="text" class="premium-input" style="flex: 1; min-width: 140px; padding: 9px 12px !important;" placeholder="Button Label" value="${escAttr(b.label)}" oninput="updateAboutFounderLink(${idx}, 'label', this.value)">
+            <input type="text" class="premium-input" style="flex: 2; min-width: 200px; padding: 9px 12px !important;" placeholder="URL" value="${escAttr(b.url)}" oninput="updateAboutFounderLink(${idx}, 'url', this.value)">
+            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-dim); cursor: pointer;">
+                <input type="checkbox" ${b.new_tab ? 'checked' : ''} onchange="updateAboutFounderLink(${idx}, 'new_tab', this.checked)"> New Tab
+            </label>
+            <button class="btn-outline" onclick="removeAboutFounderLink(${idx})" style="padding: 9px 11px; border-color: rgba(239,68,68,0.4); color: #fca5a5;"><i data-lucide="trash-2" style="width: 14px; height: 14px;"></i></button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+    if (window.NexdvSiteSections?.enhanceCustomSelects) {
+        window.NexdvSiteSections.enhanceCustomSelects(container);
+    }
+}
+
+window.updateAboutFounderLink = function (idx, field, val) {
+    if (!aboutConfigState?.founder_links[idx]) return;
+    aboutConfigState.founder_links[idx][field] = val;
+    renderAboutPreview();
+};
+window.addAboutFounderLink = function () {
+    aboutConfigState.founder_links.push({ label: 'Website', url: 'https://', icon: 'globe', style: 'outline', new_tab: true });
+    renderAboutFounderLinksEditor();
+    renderAboutPreview();
+};
+window.removeAboutFounderLink = function (idx) {
+    aboutConfigState.founder_links.splice(idx, 1);
+    renderAboutFounderLinksEditor();
+    renderAboutPreview();
+};
+
+function renderAboutValuesEditor() {
+    const container = document.getElementById('about-values-editor');
+    if (!container || !aboutConfigState) return;
+    const icons = ['cpu', 'shield-check', 'sparkles', 'zap', 'code', 'award', 'heart', 'layers', 'globe', 'check-circle'];
+    const colors = ['blue', 'green', 'purple', 'amber'];
+    container.innerHTML = (aboutConfigState.values || []).map((v, idx) => `
+        <div style="background: rgba(255,255,255,0.03); padding: 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 10px;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <select class="premium-input" style="width: 150px; padding: 9px 12px !important;" onchange="updateAboutValueCard(${idx}, 'icon', this.value)">
+                    ${icons.map(ic => `<option value="${ic}" ${(v.icon || 'cpu') === ic ? 'selected' : ''} style="background:#0f172a; color:#fff;">${ic}</option>`).join('')}
+                </select>
+                <select class="premium-input" style="width: 120px; padding: 9px 12px !important;" onchange="updateAboutValueCard(${idx}, 'color', this.value)">
+                    ${colors.map(c => `<option value="${c}" ${(v.color || 'blue') === c ? 'selected' : ''} style="background:#0f172a; color:#fff;">${c}</option>`).join('')}
+                </select>
+                <input type="text" class="premium-input" style="flex: 1; min-width: 180px; padding: 9px 12px !important;" placeholder="Card Title" value="${escAttr(v.title)}" oninput="updateAboutValueCard(${idx}, 'title', this.value)">
+                <button class="btn-outline" onclick="removeAboutValueCard(${idx})" style="padding: 9px 11px; border-color: rgba(239,68,68,0.4); color: #fca5a5;"><i data-lucide="trash-2" style="width: 14px; height: 14px;"></i></button>
+            </div>
+            <textarea class="form-textarea" rows="2" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;" placeholder="Description" oninput="updateAboutValueCard(${idx}, 'desc', this.value)">${escAttr(v.desc)}</textarea>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+    if (window.NexdvSiteSections?.enhanceCustomSelects) {
+        window.NexdvSiteSections.enhanceCustomSelects(container);
+    }
+}
+
+window.updateAboutValueCard = function (idx, field, val) {
+    if (!aboutConfigState?.values[idx]) return;
+    aboutConfigState.values[idx][field] = val;
+    renderAboutPreview();
+};
+window.addAboutValueCard = function () {
+    aboutConfigState.values.push({ icon: 'zap', color: 'blue', title: 'New Value', desc: 'Description here...' });
+    renderAboutValuesEditor();
+    renderAboutPreview();
+};
+window.removeAboutValueCard = function (idx) {
+    aboutConfigState.values.splice(idx, 1);
+    renderAboutValuesEditor();
+    renderAboutPreview();
+};
+
+function renderAboutMissionPointsEditor() {
+    const container = document.getElementById('about-mission-points-editor');
+    if (!container || !aboutConfigState) return;
+    container.innerHTML = (aboutConfigState.mission_points || []).map((pt, idx) => `
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <input type="text" class="premium-input" style="flex: 1; padding: 9px 14px !important;" value="${escAttr(pt)}" oninput="updateAboutMissionPoint(${idx}, this.value)">
+            <button class="btn-outline" onclick="removeAboutMissionPoint(${idx})" style="padding: 9px 11px; border-color: rgba(239,68,68,0.4); color: #fca5a5;"><i data-lucide="x" style="width: 14px; height: 14px;"></i></button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+window.updateAboutMissionPoint = function (idx, val) {
+    aboutConfigState.mission_points[idx] = val;
+    renderAboutPreview();
+};
+window.addAboutMissionPoint = function () {
+    aboutConfigState.mission_points.push('New Mission Highlight');
+    renderAboutMissionPointsEditor();
+    renderAboutPreview();
+};
+window.removeAboutMissionPoint = function (idx) {
+    aboutConfigState.mission_points.splice(idx, 1);
+    renderAboutMissionPointsEditor();
+    renderAboutPreview();
+};
+
+function renderAboutStatsEditor() {
+    const container = document.getElementById('about-stats-editor');
+    if (!container || !aboutConfigState) return;
+    const colors = ['blue', 'green', 'purple', 'amber', 'white'];
+    container.innerHTML = (aboutConfigState.footprint_stats || []).map((st, idx) => `
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input type="text" class="premium-input" style="width: 120px; padding: 9px 12px !important;" placeholder="Value (6+)" value="${escAttr(st.value)}" oninput="updateAboutStat(${idx}, 'value', this.value)">
+            <input type="text" class="premium-input" style="flex: 1; min-width: 140px; padding: 9px 12px !important;" placeholder="Label (Products)" value="${escAttr(st.label)}" oninput="updateAboutStat(${idx}, 'label', this.value)">
+            <select class="premium-input" style="width: 120px; padding: 9px 12px !important;" onchange="updateAboutStat(${idx}, 'color', this.value)">
+                ${colors.map(c => `<option value="${c}" ${(st.color || 'blue') === c ? 'selected' : ''} style="background:#0f172a; color:#fff;">${c}</option>`).join('')}
+            </select>
+            <button class="btn-outline" onclick="removeAboutStat(${idx})" style="padding: 9px 11px; border-color: rgba(239,68,68,0.4); color: #fca5a5;"><i data-lucide="x" style="width: 14px; height: 14px;"></i></button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+    if (window.NexdvSiteSections?.enhanceCustomSelects) {
+        window.NexdvSiteSections.enhanceCustomSelects(container);
+    }
+}
+
+window.updateAboutStat = function (idx, field, val) {
+    if (!aboutConfigState?.footprint_stats[idx]) return;
+    aboutConfigState.footprint_stats[idx][field] = val;
+    renderAboutPreview();
+};
+window.addAboutStat = function () {
+    aboutConfigState.footprint_stats.push({ value: '100%', label: 'Quality', color: 'blue' });
+    renderAboutStatsEditor();
+    renderAboutPreview();
+};
+window.removeAboutStat = function (idx) {
+    aboutConfigState.footprint_stats.splice(idx, 1);
+    renderAboutStatsEditor();
+    renderAboutPreview();
+};
+
+window.resetAboutDefaults = function () {
+    if (!window.NexdvSiteSections) return;
+    aboutConfigState = window.NexdvSiteSections.cloneConfig(window.NexdvSiteSections.DEFAULT_ABOUT_CONFIG);
+    populateAboutEditor();
+    showToast('About page reset to defaults (click Save to publish)', 'success');
+};
+
+window.saveAboutSettings = async function () {
+    if (!window.firebaseDb || !window.NexdvSiteSections || !aboutConfigState) return;
+    const btn = document.getElementById('about-save-btn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader" class="spin" style="width:16px;"></i> Saving...';
+        if (window.lucide) lucide.createIcons();
+    }
+    try {
+        const S = window.NexdvSiteSections;
+        await window.firebaseDb.collection('software').doc(S.ABOUT_DOC_ID).set({
+            title: 'Site About Page Configuration',
+            type: 'site_config',
+            version: '1.0',
+            short_description: 'About Page Settings',
+            description: JSON.stringify(aboutConfigState),
+            updated_at: new Date().toISOString()
+        }, { merge: true });
+        showToast('About page settings saved and published!', 'success');
+    } catch (err) {
+        showToast('Error saving about settings: ' + err.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="save" style="width:16px;"></i> Save About Page';
+            if (window.lucide) lucide.createIcons();
+        }
+    }
+};
+
+// --- Orders & Customer Access Management ---
+async function loadOrderSettings() {
+    const emailInput = document.getElementById('orders-notify-email');
+    if (!emailInput || !window.NexdvSiteSections) return;
+    const s = await window.NexdvSiteSections.getOrderEmailSettings(true);
+    emailInput.value = s.notify_email || 'info.nexdv@gmail.com';
+    const srv = document.getElementById('orders-emailjs-service');
+    const tpl = document.getElementById('orders-emailjs-template');
+    const pub = document.getElementById('orders-emailjs-public');
+    if (srv) srv.value = s.emailjs_service_id || '';
+    if (tpl) tpl.value = s.emailjs_template_id || '';
+    if (pub) pub.value = s.emailjs_public_key || '';
+}
+
+window.saveOrderNotifyEmail = async function () {
+    if (!window.firebaseDb || !window.NexdvSiteSections) return;
+    const S = window.NexdvSiteSections;
+    const emailInput = document.getElementById('orders-notify-email');
+    const btn = document.getElementById('orders-email-save-btn');
+    const email = (emailInput?.value || '').trim();
+    const emailjs_service_id = (document.getElementById('orders-emailjs-service')?.value || '').trim();
+    const emailjs_template_id = (document.getElementById('orders-emailjs-template')?.value || '').trim();
+    const emailjs_public_key = (document.getElementById('orders-emailjs-public')?.value || '').trim();
+    if (!email) return showToast('Enter a notification email address.', 'error');
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    try {
+        await window.firebaseDb.collection('software').doc(S.ORDERS_CONFIG_DOC_ID).set({
+            title: 'Site Orders Notification Configuration',
+            type: 'site_config',
+            version: '1.0',
+            short_description: 'Order Email Settings',
+            description: JSON.stringify({
+                notify_email: email,
+                emailjs_service_id,
+                emailjs_template_id,
+                emailjs_public_key
+            }),
+            updated_at: new Date().toISOString()
+        }, { merge: true });
+        await S.getOrderEmailSettings(true);
+        showToast('Order email settings saved!', 'success');
+    } catch (err) {
+        showToast('Failed to save email settings: ' + err.message, 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
+    }
+};
+
+window.sendTestOrderEmail = async function () {
+    if (!window.NexdvSiteSections) return;
+    const btn = document.getElementById('orders-email-test-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    try {
+        await window.saveOrderNotifyEmail();
+        const res = await window.NexdvSiteSections.sendOrderEmailNotification({
+            id: 'TEST-' + Date.now(),
+            software_title: 'Test Order Notification',
+            package_badge: 'TEST',
+            package_name: 'Starter Business',
+            billing_label: 'Monthly',
+            amount_paid: 'Rs. 2,500',
+            customer_name: 'NexDV Admin Test',
+            user_email: 'info.nexdv@gmail.com',
+            phone: '+94 78 735 4843',
+            payment_method: 'Bank Transfer',
+            bank_name: 'BOC',
+            sender_name: 'Test Sender',
+            payment_date: new Date().toISOString().split('T')[0],
+            payment_reference: 'TEST-REF-001',
+            receipt_url: 'N/A',
+            created_at: new Date().toISOString()
+        });
+        if (res && res.ok) {
+            showToast(res.message || 'Test email sent!', 'success');
+        } else {
+            showToast('Email notice: ' + ((res && res.message) || 'Check browser/host domain (FormSubmit blocks file:// and localhost).'), 'error');
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Test Email'; }
+    }
+};
+
+window.setOrderFilter = function (filterKey, btnEl) {
+    currentOrderFilter = filterKey || 'all';
+    document.querySelectorAll('#orders-filter-pills .pc-filter-pill').forEach(p => {
+        p.classList.toggle('active', p === btnEl);
+    });
+    renderOrdersList();
+};
+
+async function loadOrders() {
+    if (!window.firebaseDb) return;
+    try {
+        const snap = await window.firebaseDb.collection('orders').get();
+        const rows = [];
+        snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
+        rows.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+        currentOrders = rows;
+        renderOrdersList();
+        if (currentCustomers.length > 0) renderUsersList();
+    } catch (err) {
+        console.error('Error loading orders:', err);
+    }
+}
+
+window.renderOrdersList = function () {
+    const listEl = document.getElementById('orders-list');
+    if (!listEl) return;
+
+    const pendingCount = currentOrders.filter(o => (o.status || 'pending') === 'pending').length;
+    const approvedCount = currentOrders.filter(o => o.status === 'approved').length;
+    const rejectedCount = currentOrders.filter(o => o.status === 'rejected').length;
+
+    const setStat = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    setStat('stat-orders-total', currentOrders.length);
+    setStat('stat-orders-pending', pendingCount);
+    setStat('stat-orders-approved', approvedCount);
+    setStat('stat-orders-rejected', rejectedCount);
+
+    const badgeEl = document.getElementById('orders-pending-badge');
+    if (badgeEl) {
+        badgeEl.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+        badgeEl.textContent = String(pendingCount);
+    }
+
+    const q = (document.getElementById('orders-search-input')?.value || '').trim().toLowerCase();
+    const filtered = currentOrders.filter(o => {
+        const st = (o.status || 'pending').toLowerCase();
+        if (currentOrderFilter !== 'all' && st !== currentOrderFilter) return false;
+        if (!q) return true;
+        const hay = [
+            o.id, o.customer_name, o.user_email, o.phone, o.software_title,
+            o.package_name, o.payment_method, o.bank_name, o.sender_name, o.payment_reference
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="glass-card" style="padding: 36px; text-align: center; color: var(--text-dim);">No matching orders found.</div>';
+        return;
+    }
+
+    listEl.innerHTML = filtered.map(order => {
+        const st = (order.status || 'pending').toLowerCase();
+        const statusColor = st === 'approved' ? '#34d399' : (st === 'rejected' ? '#f87171' : '#fbbf24');
+        const statusBg = st === 'approved' ? 'rgba(16,185,129,0.14)' : (st === 'rejected' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)');
+        const statusLabel = st === 'approved' ? 'APPROVED — DOWNLOAD UNLOCKED' : (st === 'rejected' ? 'REJECTED' : 'PENDING VERIFICATION');
+        const submittedAt = order.created_at ? new Date(order.created_at).toLocaleString() : 'Recent';
+
+        return `
+            <div class="glass-card" style="padding: 22px; border-radius: 18px; border: 1px solid ${st === 'approved' ? 'rgba(52,211,153,0.35)' : (st === 'rejected' ? 'rgba(248,113,113,0.35)' : 'rgba(251,191,36,0.35)')}; display: flex; flex-direction: column; gap: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
+                            <span class="badge" style="margin: 0; font-size: 0.7rem;">${escAttr((order.package_badge || 'ORDER').toUpperCase())}</span>
+                            <h3 style="margin: 0; font-size: 1.2rem; color: #fff;">${escAttr(order.software_title)} — ${escAttr(order.package_name)}</h3>
+                        </div>
+                        <div style="font-size: 0.82rem; color: var(--text-dim);">Order ID: <code>${escAttr(order.id)}</code> • ${escAttr(submittedAt)}${order.email_status_msg ? ` • <span style="color: ${order.email_status === 'sent' ? '#6ee7b7' : '#fbbf24'};">${escAttr(order.email_status_msg)}</span>` : ''}</div>
+                    </div>
+                    <span style="padding: 5px 12px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: ${statusBg}; color: ${statusColor}; border: 1px solid ${statusColor};">${statusLabel}</span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; padding: 14px; border-radius: 12px; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.06); font-size: 0.84rem;">
+                    <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Customer &amp; Account Email</span><strong style="color: #fff;">${escAttr(order.customer_name)}</strong><div style="color: #93c5fd;">${escAttr(order.user_email)}</div><div style="color: #cbd5e1;">${escAttr(order.phone)}</div></div>
+                    <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Billing &amp; Amount Paid</span><strong style="color: #34d399; font-size: 1rem;">${escAttr(order.amount_paid)}</strong><div style="color: #cbd5e1;">${escAttr(order.billing_label)} cycle</div></div>
+                    <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Payment Method &amp; Bank</span><strong style="color: #fff;">${escAttr(order.payment_method)}</strong><div style="color: #cbd5e1;">${escAttr(order.bank_name)} • Sender: ${escAttr(order.sender_name)}</div></div>
+                    <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Reference ID &amp; Date</span><strong style="color: #93c5fd; font-family: monospace;">${escAttr(order.payment_reference)}</strong><div style="color: #cbd5e1;">Paid on: ${escAttr(order.payment_date)}</div></div>
+                </div>
+
+                <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
+                    ${order.receipt_url ? `
+                        <a href="${escAttr(order.receipt_url)}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3); text-decoration: none; color: #93c5fd; font-size: 0.82rem; font-weight: 600;">
+                            <img src="${escAttr(order.receipt_url)}" alt="Receipt" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover;">
+                            <span>Open Payment Receipt</span>
+                        </a>
+                    ` : ''}
+                    <div style="flex: 1; min-width: 240px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px;">
+                        <input type="text" id="ord-key-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="License Key (Optional)" value="${escAttr(order.license_key || '')}">
+                        <input type="text" id="ord-note-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Admin Note for Customer (Optional)" value="${escAttr(order.admin_note || '')}">
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                    ${st !== 'approved' ? `
+                        <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'approved')" class="btn-primary" style="width: auto; padding: 9px 16px; font-size: 0.84rem; background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399;">
+                            <i data-lucide="check-circle" style="width: 15px;"></i> Approve &amp; Unlock Download
+                        </button>
+                    ` : `
+                        <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'approved')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(52,211,153,0.45); color: #6ee7b7;">
+                            <i data-lucide="save" style="width: 15px;"></i> Update Key / Note
+                        </button>
+                        <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'pending')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(251,191,36,0.45); color: #fcd34d;">
+                            <i data-lucide="rotate-ccw" style="width: 15px;"></i> Revoke Access
+                        </button>
+                    `}
+                    ${st !== 'rejected' ? `
+                        <button type="button" onclick="updateOrderStatus('${escAttr(order.id)}', 'rejected')" class="btn-outline" style="padding: 9px 15px; font-size: 0.84rem; border-color: rgba(239,68,68,0.45); color: #fca5a5;">
+                            <i data-lucide="x-circle" style="width: 15px;"></i> Reject Order
+                        </button>
+                    ` : ''}
+                    <button type="button" onclick="deleteOrder('${escAttr(order.id)}')" class="btn-outline" style="padding: 9px 12px; font-size: 0.82rem; border-color: rgba(239,68,68,0.3); color: var(--text-dim); margin-left: auto;" title="Delete Order">
+                        <i data-lucide="trash-2" style="width: 15px;"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+};
+
+window.updateOrderStatus = async function (orderId, nextStatus) {
+    if (!window.firebaseDb) return;
+    const licenseKey = (document.getElementById('ord-key-' + orderId)?.value || '').trim();
+    const adminNote = (document.getElementById('ord-note-' + orderId)?.value || '').trim();
+    const unlock = nextStatus === 'approved';
+    try {
+        await window.firebaseDb.collection('orders').doc(orderId).update({
+            status: nextStatus,
+            download_unlocked: unlock,
+            license_key: licenseKey,
+            admin_note: adminNote,
+            updated_at: new Date().toISOString()
+        });
+        showToast(unlock ? 'Order approved & download unlocked for customer!' : `Order updated to ${nextStatus}`, 'success');
+        await loadOrders();
+    } catch (err) {
+        showToast('Failed to update order: ' + err.message, 'error');
+    }
+};
+
+window.deleteOrder = async function (orderId) {
+    if (!window.firebaseDb) return;
+    if (!confirm('Delete this order record permanently?')) return;
+    try {
+        await window.firebaseDb.collection('orders').doc(orderId).delete();
+        showToast('Order deleted', 'success');
+        await loadOrders();
+    } catch (err) {
+        showToast('Failed to delete order: ' + err.message, 'error');
+    }
+};
+
+async function loadCustomers() {
+    if (!window.firebaseDb) return;
+    try {
+        const snap = await window.firebaseDb.collection('customers').get();
+        const rows = [];
+        snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
+        rows.sort((a, b) => new Date(b.last_login_at || b.created_at || 0) - new Date(a.last_login_at || a.created_at || 0));
+        currentCustomers = rows;
+        renderUsersList();
+    } catch (err) {
+        console.error('Error loading customers:', err);
+    }
+}
+
+window.renderUsersList = function () {
+    const listEl = document.getElementById('users-list');
+    if (!listEl) return;
+
+    const q = (document.getElementById('users-search-input')?.value || '').trim().toLowerCase();
+    const filtered = currentCustomers.filter(u => {
+        if (!q) return true;
+        return [u.display_name, u.email, u.phone, u.business_name, u.uid].join(' ').toLowerCase().includes(q);
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="glass-card" style="padding: 36px; text-align: center; color: var(--text-dim); grid-column: 1 / -1;">No customer logins recorded yet.</div>';
+        return;
+    }
+
+    const appList = currentSoftware.filter(s => (s.type || '').toLowerCase() !== 'site_config');
+
+    listEl.innerHTML = filtered.map(u => {
+        const name = u.display_name || (u.email ? u.email.split('@')[0] : 'Customer');
+        const initial = (name.charAt(0) || 'U').toUpperCase();
+        const userOrders = currentOrders.filter(o => o.user_uid === u.uid || (u.email && o.user_email === u.email.toLowerCase()));
+        const approvedCnt = userOrders.filter(o => o.status === 'approved').length;
+        const pendingCnt = userOrders.filter(o => o.status === 'pending').length;
+        const grantedIds = Array.isArray(u.granted_software_ids) ? u.granted_software_ids : [];
+        const lastLogin = u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'N/A';
+
+        const grantChipsHtml = appList.map(sw => {
+            const isGranted = grantedIds.includes(sw.id);
+            return `
+                <button type="button" onclick="toggleCustomerSoftwareGrant('${escAttr(u.id)}', '${escAttr(sw.id)}', ${!isGranted})"
+                    style="padding: 5px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; background: ${isGranted ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.04)'}; border: 1px solid ${isGranted ? 'rgba(52,211,153,0.5)' : 'rgba(255,255,255,0.12)'}; color: ${isGranted ? '#6ee7b7' : '#94a3b8'};">
+                    <i data-lucide="${isGranted ? 'check' : 'plus'}" style="width: 12px; height: 12px;"></i>
+                    <span>${escAttr(sw.title)}</span>
+                </button>
+            `;
+        }).join('');
+
+        return `
+            <div class="glass-card" style="padding: 20px; border-radius: 18px; display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #10b981); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; flex-shrink: 0;">${escAttr(initial)}</div>
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escAttr(name)}</div>
+                        <div style="font-size: 0.82rem; color: #93c5fd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escAttr(u.email)}</div>
+                    </div>
+                    <span class="badge" style="margin: 0; font-size: 0.65rem;">${u.login_count || 1} logins</span>
+                </div>
+
+                <div style="font-size: 0.8rem; color: var(--text-dim); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px; background: rgba(0,0,0,0.25); border-radius: 10px;">
+                    <div>Phone: <span style="color: #fff;">${escAttr(u.phone || '-')}</span></div>
+                    <div>Business: <span style="color: #fff;">${escAttr(u.business_name || '-')}</span></div>
+                    <div style="grid-column: 1 / -1;">Last Login: <span style="color: #cbd5e1;">${escAttr(lastLogin)}</span></div>
+                    <div style="grid-column: 1 / -1;">Orders: <strong style="color: #fff;">${userOrders.length}</strong> (<span style="color: #34d399;">${approvedCnt} approved</span>, <span style="color: #fbbf24;">${pendingCnt} pending</span>)</div>
+                </div>
+
+                <div>
+                    <div style="font-size: 0.74rem; color: var(--text-dim); margin-bottom: 6px; font-weight: 600;">Direct Download Access Grants (Click to Toggle):</div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        ${grantChipsHtml || '<span style="font-size: 0.78rem; color: var(--text-dim);">No software items loaded yet.</span>'}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+};
+
+window.toggleCustomerSoftwareGrant = async function (uid, softwareId, shouldGrant) {
+    if (!window.firebaseDb) return;
+    const cust = currentCustomers.find(c => c.id === uid);
+    if (!cust) return;
+    const current = Array.isArray(cust.granted_software_ids) ? [...cust.granted_software_ids] : [];
+    const next = shouldGrant
+        ? Array.from(new Set([...current, softwareId]))
+        : current.filter(id => id !== softwareId);
+    try {
+        await window.firebaseDb.collection('customers').doc(uid).update({
+            granted_software_ids: next,
+            updated_at: new Date().toISOString()
+        });
+        cust.granted_software_ids = next;
+        renderUsersList();
+        showToast(shouldGrant ? 'Direct download access granted!' : 'Download access revoked!', 'success');
+    } catch (err) {
+        showToast('Failed to update access: ' + err.message, 'error');
+    }
+};
+
 // Authentication check & initial load
 if (window.firebaseAuth) {
-    window.firebaseAuth.onAuthStateChanged((user) => {
+    window.firebaseAuth.onAuthStateChanged(async (user) => {
         if (!user) {
             window.location.href = 'index.html';
         } else {
-            loadSoftware();
+            if (window.firebaseDb) {
+                try {
+                    const custSnap = await window.firebaseDb.collection('customers').doc(user.uid).get();
+                    if (custSnap.exists && custSnap.data().role === 'customer') {
+                        await window.firebaseAuth.signOut();
+                        window.location.href = '../account.html';
+                        return;
+                    }
+                } catch (e) {}
+            }
+            await loadSoftware();
             loadMessages();
+            loadOrders();
+            loadCustomers();
+            loadOrderSettings();
+            loadFooterSettings();
+            loadAboutSettings();
         }
     });
 } else {
     // Fallback load
     loadSoftware();
     loadMessages();
+    loadOrders();
+    loadCustomers();
+    loadOrderSettings();
+    loadFooterSettings();
+    loadAboutSettings();
 }

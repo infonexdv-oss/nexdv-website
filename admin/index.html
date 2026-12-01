@@ -72,7 +72,14 @@
             lucide.createIcons();
 
             try {
-                await window.firebaseAuth.signInWithEmailAndPassword(email, password);
+                const cred = await window.firebaseAuth.signInWithEmailAndPassword(email, password);
+                if (window.firebaseDb && cred.user) {
+                    const custSnap = await window.firebaseDb.collection('customers').doc(cred.user.uid).get();
+                    if (custSnap.exists && custSnap.data().role === 'customer') {
+                        await window.firebaseAuth.signOut();
+                        throw new Error('This is a customer account. Please sign in at the main website Account page.');
+                    }
+                }
                 loginBtn.innerHTML = '<i data-lucide="check-circle" style="width: 18px; height: 18px; margin-right: 8px; vertical-align: middle;"></i> <span style="vertical-align: middle;">Success</span>';
                 loginBtn.style.background = '#10b981';
                 lucide.createIcons();
@@ -88,10 +95,18 @@
             }
         });
 
-        // Check if already logged in
+        // Check if already logged in (admins only)
         if (window.firebaseAuth) {
-            window.firebaseAuth.onAuthStateChanged((user) => {
+            window.firebaseAuth.onAuthStateChanged(async (user) => {
                 if (user) {
+                    if (window.firebaseDb) {
+                        try {
+                            const custSnap = await window.firebaseDb.collection('customers').doc(user.uid).get();
+                            if (custSnap.exists && custSnap.data().role === 'customer') {
+                                return;
+                            }
+                        } catch (e) {}
+                    }
                     window.location.href = 'dashboard.html';
                 }
             });

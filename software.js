@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', async () => {
     // Check if we are on software.html
-    if (!window.location.pathname.includes('software.html')) return;
+    if (!window.location.pathname.includes('software')) return;
 
     const urlParams = new URLSearchParams(window.location.search);
     const swId = urlParams.get('id');
@@ -28,27 +28,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         screenSnapshot.forEach(doc => {
             screens.push({ id: doc.id, ...doc.data() });
         });
+        screens = sortScreenshotsList(screens);
 
-        let parsed = { description: app.description || "", features: [], special_note: "", download_link: "", category: "General", coming_soon: false };
-        try {
-            const parsedAttempt = JSON.parse(app.description);
-            if (parsedAttempt.description !== undefined) {
-                parsed = parsedAttempt;
-            }
-        } catch(e) {}
+        const parsed = parseSoftwareDescription(app.description);
+        document.title = `${app.title || 'Software'} | NexDV`;
 
         const screenshots = screens;
-        const mainImgUrl = app.image_url || (screenshots.length > 0 ? screenshots[0].image_url : 'https://i.ibb.co/qLVD2YWg/d7bf73944e81.png');
 
         // Populate Hero
-        document.getElementById('sw-category-badge').textContent = parsed.category.toUpperCase();
+        document.getElementById('sw-category-badge').textContent = (parsed.category || 'Software').toUpperCase();
         document.getElementById('sw-title').textContent = app.title;
-        document.getElementById('sw-desc').textContent = parsed.description || app.short_description;
-        document.getElementById('sw-hero-version').textContent = 'v' + app.version;
+        document.getElementById('sw-desc').textContent = parsed.description || app.short_description || '';
+        const S = window.NexdvSiteSections;
+        const pricingPlans = S ? S.getEffectivePricingPlans(app.title, parsed) : [];
+        const paymentRequired = Boolean(parsed.payment_required);
+
+        const heroVer = document.getElementById('sw-hero-version');
+        if (heroVer) {
+            heroVer.textContent = app.version && app.version !== '1.0' ? 'v' + app.version : 'Now';
+        }
+        const heroBtn = document.querySelector('#sw-title')?.parentElement?.querySelector('.hero-btns .btn-primary');
+        if (heroBtn) {
+            if (parsed.coming_soon) {
+                heroBtn.innerHTML = '<i data-lucide="clock"></i> Coming Soon';
+            } else if (paymentRequired) {
+                heroBtn.innerHTML = '<i data-lucide="credit-card"></i> View Pricing &amp; Buy';
+                heroBtn.setAttribute('href', pricingPlans.length > 0 ? '#pricing' : '#download');
+            }
+        }
         
         const heroImg = document.getElementById('sw-hero-img');
-        if (screenshots.length > 0) {
-            heroImg.src = screenshots[0].image_url;
+        const chosenHeroUrl = parsed.hero_image_url || (screenshots.length > 0 ? screenshots[0].image_url : (app.image_url || ''));
+        if (chosenHeroUrl) {
+            heroImg.src = chosenHeroUrl;
             heroImg.style.display = 'block';
         }
 
@@ -62,9 +74,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const featuresGrid = document.getElementById('sw-features-grid');
         if (parsed.features && parsed.features.length > 0) {
             featuresGrid.innerHTML = parsed.features.map(f => {
-                const title = typeof f === 'object' ? f.title : f;
-                const desc = typeof f === 'object' && f.desc ? f.desc : 'Enjoy the benefits of our optimized ' + title.toLowerCase() + ' capabilities.';
-                return '<div class="glass-card reveal"><div class="icon-wrap"><i data-lucide="check-circle"></i></div><h3>' + title + '</h3><p>' + desc + '</p></div>';
+                const title = typeof f === 'object' ? (f.title || '') : f;
+                const desc = typeof f === 'object' && f.desc ? f.desc : 'Enjoy the benefits of our optimized ' + String(title).toLowerCase() + ' capabilities.';
+                return '<div class="glass-card reveal"><div class="icon-wrap"><i data-lucide="check-circle"></i></div><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(desc) + '</p></div>';
             }).join('');
         } else {
             featuresGrid.innerHTML = '<div class="glass-card reveal"><div class="icon-wrap"><i data-lucide="zap"></i></div><h3>Lightning Fast</h3><p>Optimized for rapid execution with zero latency.</p></div><div class="glass-card reveal"><div class="icon-wrap"><i data-lucide="shield"></i></div><h3>Secure</h3><p>Enterprise-grade security built directly into the core.</p></div><div class="glass-card reveal"><div class="icon-wrap"><i data-lucide="monitor"></i></div><h3>Native PC</h3><p>Harness the full power of Windows desktop architecture.</p></div>';
@@ -102,17 +114,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         const existingFreeApp = document.getElementById('free-mobile');
         if (existingFreeApp) existingFreeApp.remove();
 
-        if (parsed.included_app && parsed.included_app.title) {
+        let linkedAppsList = [];
+        let linkedScreensList = [];
+        if (parsed.included_app && parsed.included_app.linked_app_id) {
+            try {
+                const linkedDoc = await window.firebaseDb.collection('software').doc(parsed.included_app.linked_app_id).get();
+                if (linkedDoc.exists) {
+                    linkedAppsList.push({ id: linkedDoc.id, ...linkedDoc.data() });
+                }
+                const linkedScreenSnap = await window.firebaseDb.collection('screenshots').where('software_id', '==', parsed.included_app.linked_app_id).get();
+                linkedScreenSnap.forEach(doc => linkedScreensList.push({ id: doc.id, ...doc.data() }));
+            } catch (e) {}
+        }
+        const resolvedIncluded = S ? S.resolveIncludedApp(parsed.included_app, linkedAppsList, linkedScreensList) : parsed.included_app;
+
+        if (resolvedIncluded && resolvedIncluded.title) {
             let featuresHtml = '';
-            if (parsed.included_app.features && parsed.included_app.features.length > 0) {
+            if (resolvedIncluded.features && resolvedIncluded.features.length > 0) {
                 featuresHtml = '<ul class="feature-list">' + 
-                    parsed.included_app.features.map(f => `<li><i data-lucide="check-circle" style="width: 16px; height: 16px; color: var(--primary);"></i> ${f}</li>`).join('') + 
+                    resolvedIncluded.features.map(f => `<li><i data-lucide="check-circle" style="width: 16px; height: 16px; color: var(--primary);"></i> ${escapeHtml(f)}</li>`).join('') + 
                     '</ul>';
             }
             
             let visualHtml = '';
-            if (parsed.included_app.logo_url) {
-                visualHtml = `<img src="${parsed.included_app.logo_url}" alt="Bonus App Logo" style="width: 200px; height: 200px; border: 1px solid var(--border); border-radius: 20%; background: #111; object-fit: contain; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">`;
+            if (S && S.renderIncludedVisualHtml) {
+                visualHtml = S.renderIncludedVisualHtml(resolvedIncluded, '');
+            } else if (resolvedIncluded.logo_url) {
+                visualHtml = `<img src="${escapeHtml(resolvedIncluded.logo_url)}" alt="Bonus App Logo" style="width: 200px; height: 200px; border: 1px solid var(--border); border-radius: 20%; background: #111; object-fit: contain; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">`;
             } else {
                 visualHtml = `
                     <div style="width: 200px; height: 200px; background: rgba(59,130,246,0.1); border: 1px solid var(--primary); border-radius: 20%; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
@@ -129,14 +157,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div class="app-row reveal active" style="background: transparent; border: none; padding: 0; box-shadow: none;">
                         <div class="app-content">
                             <div class="badge">Included Free</div>
-                            <h2>${parsed.included_app.title}</h2>
-                            <p>${parsed.included_app.desc}</p>
+                            <h2>${escapeHtml(resolvedIncluded.title)}</h2>
+                            <p>${escapeHtml(resolvedIncluded.desc || '')}</p>
                             ${featuresHtml}
                             <a href="#download" class="btn-primary" style="margin-top: 10px;">
                                 <i data-lucide="smartphone"></i> Get The Bundle
                             </a>
                         </div>
-                        <div class="app-visual" style="display: flex; justify-content: center; align-items: center;">
+                        <div class="app-visual" style="display: flex; justify-content: center; align-items: center; position: relative; width: 100%;">
                             ${visualHtml}
                         </div>
                     </div>
@@ -157,13 +185,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         document.getElementById('sw-bottom-desc').textContent = 'Download the latest version of ' + app.title + '.';
 
+        const pricingSection = document.getElementById('pricing');
+        if (pricingSection && S) {
+            S.renderPricingSection(pricingSection, {
+                softwareId: app.id,
+                title: app.title,
+                downloadLink: parsed.download_link,
+                comingSoon: parsed.coming_soon,
+                bonusApp: resolvedIncluded,
+                paymentRequired,
+                paymentInstructions: parsed.payment_instructions,
+                plans: pricingPlans
+            });
+        }
+
         const btnContainer = document.getElementById('sw-download-btn-container');
-        if (parsed.coming_soon) {
-            btnContainer.innerHTML = `<button class="btn-primary" style="padding: 15px 40px; font-size: 1.1rem; pointer-events: none; opacity: 0.8;">Coming Soon</button>`;
-        } else if (parsed.download_link && parsed.download_link !== 'javascript:void(0)') {
-            btnContainer.innerHTML = `<a href="${parsed.download_link}" target="_blank" class="btn-primary" style="padding: 15px 40px; font-size: 1.1rem;"><i data-lucide="download"></i> Download Full Installer</a>`;
-        } else {
-            btnContainer.innerHTML = `<button class="btn-primary" style="padding: 15px 40px; font-size: 1.1rem; pointer-events: none; opacity: 0.5;"><i data-lucide="download"></i> Download Not Available</button>`;
+        if (S) {
+            S.renderPcDownloadBlock(btnContainer, {
+                softwareId: app.id,
+                title: app.title,
+                downloadLink: parsed.download_link,
+                comingSoon: parsed.coming_soon,
+                bonusApp: resolvedIncluded,
+                paymentRequired,
+                paymentInstructions: parsed.payment_instructions,
+                plans: pricingPlans,
+                buttonLabel: 'Download Full Installer'
+            });
         }
 
         const sysReqsContainer = document.getElementById('sw-system-reqs');
