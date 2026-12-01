@@ -160,16 +160,18 @@
     }
 
     function parseSoftwareMeta(appDoc, allSoftwareList) {
-        if (!appDoc) return { downloadUrl: '', bonusUrl: '', bonusTitle: '' };
+        if (!appDoc) return { downloadUrl: '', bonusUrl: '', bonusTitle: '', pricingPlans: [] };
         let parsed = {};
         try {
             parsed = typeof appDoc.description === 'string' ? JSON.parse(appDoc.description) : (appDoc.description || {});
         } catch (e) {}
         const downloadUrl = S().isValidDownloadUrl(parsed.download_link) ? parsed.download_link : '';
+        const pricingPlans = S().getEffectivePricingPlans ? S().getEffectivePricingPlans(appDoc.title || '', parsed) : [];
         const resolvedBonus = parsed.included_app ? S().resolveIncludedApp(parsed.included_app, allSoftwareList, []) : null;
         const bonusUrl = resolvedBonus && S().isValidDownloadUrl(resolvedBonus.download_link) ? resolvedBonus.download_link : '';
         return {
             downloadUrl,
+            pricingPlans,
             bonusUrl,
             bonusTitle: (resolvedBonus && resolvedBonus.title) || ''
         };
@@ -275,6 +277,12 @@
                 || (order.software_title && lookup.map.get('title:' + order.software_title.trim().toLowerCase()));
             const meta = parseSoftwareMeta(sw, lookup.allList);
             const isUnlocked = st === 'approved' && order.download_unlocked !== false;
+            const pkgDownloadUrl = S().resolveOrderDownloadUrl
+                ? S().resolveOrderDownloadUrl(order, meta.pricingPlans, meta.downloadUrl)
+                : (order.package_download_url || meta.downloadUrl);
+            const feeBreakdownHtml = order.software_fee
+                ? `<div style="font-size: 0.75rem; color: #fde68a; margin-top: 2px;">${order.software_fee_only ? 'One-Time Software Fee' : `Plan: ${esc(order.plan_fee || '-')} + Setup: ${esc(order.software_fee)}`}</div>`
+                : '';
             const bonusAttr = meta.bonusUrl
                 ? ` data-bonus-url="${esc(meta.bonusUrl)}" onclick="window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl)"`
                 : '';
@@ -300,7 +308,7 @@
                     </div>
 
                     <div class="acc-meta-grid">
-                        <div><span style="color: var(--text-dim); display: block; font-size: 0.74rem;">Billing &amp; Paid</span><strong style="color: #34d399;">${esc(order.amount_paid)}</strong> <span style="color: var(--text-dim);">(${esc(order.billing_label)})</span></div>
+                        <div><span style="color: var(--text-dim); display: block; font-size: 0.74rem;">Billing &amp; Paid</span><strong style="color: #34d399;">${esc(order.amount_paid)}</strong> <span style="color: var(--text-dim);">(${esc(order.billing_label)})</span>${feeBreakdownHtml}</div>
                         <div><span style="color: var(--text-dim); display: block; font-size: 0.74rem;">Payment Method</span><span style="color: #fff;">${esc(order.payment_method)}</span></div>
                         <div><span style="color: var(--text-dim); display: block; font-size: 0.74rem;">Bank / Sender</span><span style="color: #fff;">${esc(order.bank_name)} • ${esc(order.sender_name)}</span></div>
                         <div><span style="color: var(--text-dim); display: block; font-size: 0.74rem;">Ref ID &amp; Date</span><span style="color: #93c5fd; font-family: monospace;">${esc(order.payment_reference)}</span> <span style="color: var(--text-dim);">(${esc(order.payment_date)})</span></div>
@@ -315,9 +323,9 @@
                     ` : (order.admin_note ? `<div style="padding: 9px 14px; border-radius: 10px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: #cbd5e1; font-size: 0.84rem;"><strong>Admin Note:</strong> ${esc(order.admin_note)}</div>` : '')}
 
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-                        ${isUnlocked && meta.downloadUrl ? `
-                            <a href="${esc(meta.downloadUrl)}" target="_blank" rel="noopener"${bonusAttr} class="btn-primary" style="padding: 10px 18px; font-size: 0.86rem;">
-                                <i data-lucide="download" style="width: 15px;"></i> Download ${esc(order.software_title)}
+                        ${isUnlocked && pkgDownloadUrl ? `
+                            <a href="${esc(pkgDownloadUrl)}" target="_blank" rel="noopener"${bonusAttr} class="btn-primary" style="padding: 10px 18px; font-size: 0.86rem;">
+                                <i data-lucide="download" style="width: 15px;"></i> Download ${esc(order.package_name || order.software_title)}
                             </a>
                             ${meta.bonusUrl ? `<span style="font-size: 0.78rem; color: #93c5fd;">Includes free ${esc(meta.bonusTitle || 'Mobile App')} (auto-downloads)</span>` : ''}
                         ` : ''}

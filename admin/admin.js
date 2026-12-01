@@ -271,14 +271,21 @@ function initPricingBuilder(type, paymentRequired, paymentInstructions, plans) {
                     <input type="text" id="${type}-plan-monthly" class="premium-input" placeholder="Monthly Fee (e.g. Rs. 2,500)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
                     <input type="text" id="${type}-plan-yearly" class="premium-input" placeholder="Yearly Fee (e.g. Rs. 25,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
                     <input type="text" id="${type}-plan-lifetime" class="premium-input" placeholder="Lifetime Fee (e.g. Rs. 65,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-software-fee" class="premium-input" placeholder="1st-Time Software Fee (Optional, e.g. Rs. 15,000)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
                     <input type="text" id="${type}-plan-limits" class="premium-input" placeholder="Limits (e.g. 3 Terminals • 10 Staff)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
                     <input type="text" id="${type}-plan-lease" class="premium-input" placeholder="Offline Lease (e.g. 30 Days)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
                     <input type="text" id="${type}-plan-paylink" class="premium-input" placeholder="Direct Payment URL (Optional)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important;">
+                    <input type="text" id="${type}-plan-download-url" class="premium-input" placeholder="Package Download URL (Optional — unlocks only this plan)" style="width: 100%; padding: 9px 12px !important; font-size: 0.85rem !important; grid-column: 1 / -1;">
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
-                        <input type="checkbox" id="${type}-plan-highlighted"> Highlight as Recommended Plan
-                    </label>
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center;">
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #34d399; font-weight: 600; cursor: pointer;">
+                            <input type="checkbox" id="${type}-plan-software-fee-only" onchange="onSoftwareFeeOnlyToggle('${type}', this.checked)"> Software Fee Only (No Monthly / Yearly Fee)
+                        </label>
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
+                            <input type="checkbox" id="${type}-plan-highlighted"> Highlight as Recommended Plan
+                        </label>
+                    </div>
                     <div style="display: flex; gap: 8px;">
                         <button type="button" onclick="closePricingPlanEditor('${type}')" class="btn-outline" style="padding: 8px 14px; font-size: 0.82rem; border-color: rgba(255,255,255,0.2); color: var(--text-dim);">Cancel</button>
                         <button type="button" onclick="savePricingPlanItem('${type}')" class="btn-primary" style="width: auto; padding: 8px 16px; font-size: 0.82rem;">Save Package</button>
@@ -307,6 +314,16 @@ window.loadRupixPricingPreset = function (type) {
     showToast('Loaded Rupix PRO pricing preset!', 'success');
 };
 
+window.onSoftwareFeeOnlyToggle = function (type, checked) {
+    ['monthly', 'yearly', 'lifetime'].forEach(k => {
+        const el = document.getElementById(`${type}-plan-${k}`);
+        if (!el) return;
+        el.disabled = Boolean(checked);
+        el.style.opacity = checked ? '0.45' : '1';
+        if (checked) el.value = 'N/A';
+    });
+};
+
 window.openPricingPlanEditor = function (type, idx) {
     const box = document.getElementById(type + '-plan-editor-box');
     const heading = document.getElementById(type + '-plan-editor-heading');
@@ -322,9 +339,14 @@ window.openPricingPlanEditor = function (type, idx) {
     document.getElementById(type + '-plan-monthly').value = plan.monthly_fee || '';
     document.getElementById(type + '-plan-yearly').value = plan.yearly_fee || '';
     document.getElementById(type + '-plan-lifetime').value = plan.lifetime_fee || '';
+    document.getElementById(type + '-plan-software-fee').value = plan.software_fee || '';
     document.getElementById(type + '-plan-limits').value = plan.limits || '';
     document.getElementById(type + '-plan-lease').value = plan.offline_lease || '30 Days';
     document.getElementById(type + '-plan-paylink').value = plan.payment_link || '';
+    document.getElementById(type + '-plan-download-url').value = plan.download_url || '';
+    const sfOnly = Boolean(plan.software_fee_only);
+    document.getElementById(type + '-plan-software-fee-only').checked = sfOnly;
+    window.onSoftwareFeeOnlyToggle(type, sfOnly);
     document.getElementById(type + '-plan-highlighted').checked = Boolean(plan.highlighted);
 
     box.style.display = 'block';
@@ -339,17 +361,25 @@ window.closePricingPlanEditor = function (type) {
 window.savePricingPlanItem = function (type) {
     const name = document.getElementById(type + '-plan-name').value.trim();
     if (!name) return showToast('Package Name is required!', 'error');
+    const sfOnly = Boolean(document.getElementById(type + '-plan-software-fee-only')?.checked);
+    const softwareFee = (document.getElementById(type + '-plan-software-fee')?.value || '').trim();
+    if (sfOnly && !softwareFee) {
+        return showToast('Enter a Software Fee when "Software Fee Only" is enabled!', 'error');
+    }
 
     const item = {
         badge: (document.getElementById(type + '-plan-badge').value.trim() || 'PLAN').toUpperCase(),
         name,
         subtitle: document.getElementById(type + '-plan-subtitle').value.trim(),
-        monthly_fee: document.getElementById(type + '-plan-monthly').value.trim() || 'N/A',
-        yearly_fee: document.getElementById(type + '-plan-yearly').value.trim() || 'N/A',
-        lifetime_fee: document.getElementById(type + '-plan-lifetime').value.trim() || 'N/A',
+        monthly_fee: sfOnly ? 'N/A' : (document.getElementById(type + '-plan-monthly').value.trim() || 'N/A'),
+        yearly_fee: sfOnly ? 'N/A' : (document.getElementById(type + '-plan-yearly').value.trim() || 'N/A'),
+        lifetime_fee: sfOnly ? 'N/A' : (document.getElementById(type + '-plan-lifetime').value.trim() || 'N/A'),
+        software_fee: softwareFee,
+        software_fee_only: sfOnly,
         limits: document.getElementById(type + '-plan-limits').value.trim(),
         offline_lease: document.getElementById(type + '-plan-lease').value.trim() || '30 Days',
         payment_link: document.getElementById(type + '-plan-paylink').value.trim(),
+        download_url: (document.getElementById(type + '-plan-download-url')?.value || '').trim(),
         highlighted: document.getElementById(type + '-plan-highlighted').checked
     };
 
@@ -389,11 +419,15 @@ function renderPricingCardsAdmin(type) {
                 <div style="font-weight: 700; color: #fff; font-size: 0.98rem;">${escAttr(p.name)}</div>
                 <div style="font-size: 0.76rem; color: var(--text-dim); margin-bottom: 10px;">${escAttr(p.subtitle || '')}</div>
                 <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 8px 10px; font-size: 0.75rem; display: flex; flex-direction: column; gap: 4px;">
-                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Monthly:</span><span style="color: #34d399; font-weight: 600;">${escAttr(p.monthly_fee || 'N/A')}</span></div>
-                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Yearly:</span><span style="color: #38bdf8; font-weight: 600;">${escAttr(p.yearly_fee || 'N/A')}</span></div>
-                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Lifetime:</span><span style="color: #c084fc; font-weight: 600;">${escAttr(p.lifetime_fee || 'N/A')}</span></div>
+                    ${p.software_fee ? `<div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">${p.software_fee_only ? 'Software Fee (Only):' : '1st-Time Software Fee:'}</span><span style="color: #fbbf24; font-weight: 700;">${escAttr(p.software_fee)}</span></div>` : ''}
+                    ${!p.software_fee_only ? `
+                        <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Monthly:</span><span style="color: #34d399; font-weight: 600;">${escAttr(p.monthly_fee || 'N/A')}</span></div>
+                        <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Yearly:</span><span style="color: #38bdf8; font-weight: 600;">${escAttr(p.yearly_fee || 'N/A')}</span></div>
+                        <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Lifetime:</span><span style="color: #c084fc; font-weight: 600;">${escAttr(p.lifetime_fee || 'N/A')}</span></div>
+                    ` : `<div style="font-size: 0.72rem; color: #6ee7b7; font-weight: 600;">One-Time Software Fee Only (No Monthly Fee)</div>`}
                     <div style="display: flex; justify-content: space-between; margin-top: 2px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 4px;"><span style="color: var(--text-dim);">Limits:</span><span style="color: #fff;">${escAttr(p.limits || '-')}</span></div>
                     <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Lease:</span><span style="color: #fff;">${escAttr(p.offline_lease || '30 Days')}</span></div>
+                    <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">Package Download:</span><span style="color: ${p.download_url ? '#60a5fa' : 'var(--text-dim)'}; font-weight: 600;">${p.download_url ? 'Custom Package Link' : 'Main App Link'}</span></div>
                 </div>
             </div>
             <div style="display: flex; gap: 8px;">
@@ -2410,6 +2444,19 @@ window.renderOrdersList = function () {
         const submittedAt = order.created_at ? new Date(order.created_at).toLocaleString() : 'Recent';
         const rejReason = order.rejection_reason || (st === 'rejected' ? order.admin_note : '');
         const rejImgs = Array.isArray(order.rejection_images) ? order.rejection_images : [];
+        let matchedSwPkgDl = order.package_download_url || '';
+        if (!matchedSwPkgDl) {
+            const matchedSw = currentSoftware.find(s => s.id === order.software_id || (order.software_title && s.title && s.title.toLowerCase() === order.software_title.toLowerCase()));
+            if (matchedSw) {
+                const parsedSw = parseDescription(matchedSw.description);
+                const pkgList = Array.isArray(parsedSw.pricing_plans) ? parsedSw.pricing_plans : [];
+                const pkgMatch = pkgList.find(pl => pl.name && order.package_name && pl.name.trim().toLowerCase() === order.package_name.trim().toLowerCase());
+                if (pkgMatch && pkgMatch.download_url) matchedSwPkgDl = pkgMatch.download_url;
+            }
+        }
+        const feeBreakdown = order.software_fee
+            ? `<div style="color: #fcd34d; font-size: 0.76rem; margin-top: 2px;">${order.software_fee_only ? 'One-Time Software Fee' : `Plan (${escAttr(order.plan_fee || '-')}) + Software Fee (${escAttr(order.software_fee)})`}</div>`
+            : '';
 
         return `
             <div id="ord-card-${escAttr(order.id)}" class="glass-card" style="padding: 22px; border-radius: 18px; border: 1px solid ${st === 'approved' ? 'rgba(52,211,153,0.35)' : (st === 'rejected' ? 'rgba(248,113,113,0.35)' : 'rgba(251,191,36,0.35)')}; display: flex; flex-direction: column; gap: 14px;">
@@ -2426,7 +2473,7 @@ window.renderOrdersList = function () {
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; padding: 14px; border-radius: 12px; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.06); font-size: 0.84rem;">
                     <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Customer &amp; Account Email</span><strong style="color: #fff;">${escAttr(order.customer_name)}</strong><div style="color: #93c5fd;">${escAttr(order.user_email)}</div><div style="color: #cbd5e1;">${escAttr(order.phone)}</div></div>
-                    <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Billing &amp; Amount Paid</span><strong style="color: #34d399; font-size: 1rem;">${escAttr(order.amount_paid)}</strong><div style="color: #cbd5e1;">${escAttr(order.billing_label)} cycle</div></div>
+                    <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Billing &amp; Amount Paid</span><strong style="color: #34d399; font-size: 1rem;">${escAttr(order.amount_paid)}</strong><div style="color: #cbd5e1;">${escAttr(order.billing_label)} cycle</div>${feeBreakdown}</div>
                     <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Payment Method &amp; Bank</span><strong style="color: #fff;">${escAttr(order.payment_method)}</strong><div style="color: #cbd5e1;">${escAttr(order.bank_name)} • Sender: ${escAttr(order.sender_name)}</div></div>
                     <div><span style="color: var(--text-dim); font-size: 0.74rem; display: block;">Reference ID &amp; Date</span><strong style="color: #93c5fd; font-family: monospace;">${escAttr(order.payment_reference)}</strong><div style="color: #cbd5e1;">Paid on: ${escAttr(order.payment_date)}</div></div>
                 </div>
@@ -2457,6 +2504,7 @@ window.renderOrdersList = function () {
                     <div style="flex: 1; min-width: 240px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px;">
                         <input type="text" id="ord-key-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="License Key (Optional)" value="${escAttr(order.license_key || '')}">
                         <input type="text" id="ord-note-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important;" placeholder="Admin Note / Reason for Customer" value="${escAttr(order.admin_note || '')}">
+                        <input type="text" id="ord-dl-${escAttr(order.id)}" class="premium-input" style="padding: 9px 12px !important; font-size: 0.82rem !important; grid-column: 1 / -1;" placeholder="Package Download URL (Optional — unlocks only for this package)" value="${escAttr(matchedSwPkgDl)}">
                     </div>
                 </div>
 
@@ -2522,6 +2570,7 @@ window.updateOrderStatus = async function (orderId, nextStatus) {
     const orderObj = currentOrders.find(o => o.id === orderId) || { id: orderId };
     const licenseKey = (document.getElementById('ord-key-' + orderId)?.value || '').trim();
     const adminNote = (document.getElementById('ord-note-' + orderId)?.value || '').trim();
+    const pkgDownloadUrl = (document.getElementById('ord-dl-' + orderId)?.value || '').trim();
     const unlock = nextStatus === 'approved';
     const nowIso = new Date().toISOString();
 
@@ -2531,6 +2580,7 @@ window.updateOrderStatus = async function (orderId, nextStatus) {
             download_unlocked: unlock,
             license_key: licenseKey,
             admin_note: adminNote,
+            package_download_url: pkgDownloadUrl,
             updated_at: nowIso
         };
         if (unlock) {

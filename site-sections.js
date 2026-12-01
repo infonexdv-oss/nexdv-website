@@ -560,8 +560,82 @@
         return 'paid';
     }
 
+    function parseFeeAmount(val) {
+        const str = String(val || '').trim();
+        if (!str) return null;
+        const kind = classifyFeeValue(str);
+        if (kind === 'na' || kind === 'free') return kind === 'free' ? 0 : null;
+        const cleaned = str.replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+        if (!cleaned) return null;
+        const num = parseFloat(cleaned[0]);
+        return Number.isFinite(num) ? num : null;
+    }
+
+    function formatCurrencySum(amount, sampleStr) {
+        const s = String(sampleStr || '').trim();
+        let prefix = 'Rs. ';
+        const m = s.match(/^([^0-9.,-]+)\s*/);
+        if (m && m[1]) {
+            prefix = m[1].trim() + (m[1].trim() === '$' ? '' : ' ');
+        }
+        const formatted = Number.isInteger(amount)
+            ? amount.toLocaleString('en-US')
+            : amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return prefix + formatted;
+    }
+
+    function orderMatchesPlan(order, plan) {
+        if (!order || !plan) return false;
+        const ordName = String(order.package_name || '').trim().toLowerCase();
+        const planName = String(plan.name || '').trim().toLowerCase();
+        if (ordName && planName && ordName === planName) return true;
+        const ordBadge = String(order.package_badge || '').trim().toLowerCase();
+        const planBadge = String(plan.badge || '').trim().toLowerCase();
+        return Boolean(!ordName && ordBadge && planBadge && ordBadge === planBadge);
+    }
+
+    function resolvePackageDownloadUrl(plan, softwareDefaultUrl) {
+        if (plan && isValidDownloadUrl(plan.download_url)) {
+            return String(plan.download_url).trim();
+        }
+        return isValidDownloadUrl(softwareDefaultUrl) ? String(softwareDefaultUrl).trim() : '';
+    }
+
+    function resolveOrderDownloadUrl(order, plansList, softwareDefaultUrl) {
+        if (order && isValidDownloadUrl(order.package_download_url)) {
+            return String(order.package_download_url).trim();
+        }
+        const plans = Array.isArray(plansList) ? plansList : [];
+        const matchedPlan = plans.find(p => orderMatchesPlan(order, p));
+        if (matchedPlan && isValidDownloadUrl(matchedPlan.download_url)) {
+            return String(matchedPlan.download_url).trim();
+        }
+        return isValidDownloadUrl(softwareDefaultUrl) ? String(softwareDefaultUrl).trim() : '';
+    }
+
     function getPlanBillingOptions(plan) {
         if (!plan) return [];
+        const sfStr = String(plan.software_fee || '').trim();
+        const sfKind = classifyFeeValue(sfStr);
+        const sfNum = sfKind === 'paid' ? parseFeeAmount(sfStr) : 0;
+        const hasSoftwareFee = Boolean(sfKind === 'paid' && sfNum && sfNum > 0);
+        const hasAnyRecurring = ['monthly_fee', 'yearly_fee', 'lifetime_fee'].some(k => classifyFeeValue(plan[k]) !== 'na');
+        const sfOnly = Boolean(plan.software_fee_only) || (hasSoftwareFee && !hasAnyRecurring);
+
+        if (sfOnly && hasSoftwareFee) {
+            return [{
+                key: 'software_fee_only',
+                label: 'One-Time Software Fee',
+                price: sfStr,
+                planFee: 'N/A',
+                softwareFee: sfStr,
+                totalPrice: sfStr,
+                isFree: false,
+                hasSoftwareFee: true,
+                softwareFeeOnly: true
+            }];
+        }
+
         const options = [];
         [
             { key: 'monthly', label: 'Monthly', val: plan.monthly_fee },
@@ -570,9 +644,33 @@
         ].forEach(item => {
             const kind = classifyFeeValue(item.val);
             if (kind === 'paid') {
-                options.push({ key: item.key, label: item.label, price: String(item.val).trim(), isFree: false });
+                const rawPrice = String(item.val).trim();
+                const planNum = parseFeeAmount(rawPrice);
+                const applySetup = Boolean(hasSoftwareFee && item.key !== 'lifetime' && planNum !== null);
+                const totalPrice = applySetup ? formatCurrencySum(planNum + sfNum, rawPrice || sfStr) : rawPrice;
+                options.push({
+                    key: item.key,
+                    label: item.label,
+                    price: rawPrice,
+                    planFee: rawPrice,
+                    softwareFee: applySetup ? sfStr : '',
+                    totalPrice,
+                    isFree: false,
+                    hasSoftwareFee: applySetup,
+                    softwareFeeOnly: false
+                });
             } else if (kind === 'free') {
-                options.push({ key: item.key, label: item.label, price: 'Free', isFree: true });
+                options.push({
+                    key: item.key,
+                    label: item.label,
+                    price: 'Free',
+                    planFee: 'Free',
+                    softwareFee: '',
+                    totalPrice: 'Free',
+                    isFree: true,
+                    hasSoftwareFee: false,
+                    softwareFeeOnly: false
+                });
             }
         });
         return options;
@@ -616,10 +714,19 @@
             const mKind = classifyFeeValue(plan.monthly_fee);
             const yKind = classifyFeeValue(plan.yearly_fee);
             const lKind = classifyFeeValue(plan.lifetime_fee);
+            const sfKind = classifyFeeValue(plan.software_fee);
+            const sfNum = sfKind === 'paid' ? parseFeeAmount(plan.software_fee) : 0;
+            const optsList = getPlanBillingOptions(plan);
+            const firstOpt = optsList[0] || null;
+            const isSfOnly = Boolean(firstOpt && firstOpt.softwareFeeOnly);
             const freeOnly = isPlanFreeOnly(plan);
             const btnLabel = paymentRequired
-                ? (freeOnly ? 'Start Free Trial' : 'Select Plan & Pay')
+                ? (freeOnly ? 'Start Free Trial' : (isSfOnly ? 'Pay Software Fee' : 'Select Plan & Pay'))
                 : (freeOnly ? 'Download Free Trial' : 'Select Package');
+
+            const firstTotalRow = (!isSfOnly && sfNum > 0 && firstOpt && firstOpt.hasSoftwareFee)
+                ? `<div style="display: flex; justify-content: space-between; gap: 10px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,0.1);"><span style="color: #93c5fd;">1st Payment (${escapeSiteHtml(firstOpt.label)}):</span><span style="color: #34d399; font-weight: 800;">${escapeSiteHtml(firstOpt.totalPrice)}</span></div>`
+                : '';
 
             return `
                 <div class="glass-card nexdv-pricing-card reveal active" style="padding: 24px; border-radius: 16px; display: flex; flex-direction: column; justify-content: space-between; background: rgba(15, 20, 32, 0.72); border: 1px solid ${isHighlighted ? 'rgba(99, 102, 241, 0.75)' : 'rgba(255, 255, 255, 0.08)'}; box-shadow: ${isHighlighted ? '0 0 30px rgba(99, 102, 241, 0.18)' : '0 10px 30px rgba(0,0,0,0.25)'};">
@@ -632,9 +739,13 @@
                         <p style="margin: 0 0 18px; color: var(--text-dim); font-size: 0.88rem;">${escapeSiteHtml(plan.subtitle || '')}</p>
 
                         <div style="background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; font-size: 0.86rem; margin-bottom: 20px;">
-                            <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Monthly Fee:</span>${formatFeeColor(plan.monthly_fee, mKind, '#34d399')}</div>
-                            <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Yearly Fee:</span>${formatFeeColor(plan.yearly_fee, yKind, '#38bdf8')}</div>
-                            <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Lifetime Fee:</span>${formatFeeColor(plan.lifetime_fee, lKind, '#c084fc')}</div>
+                            ${sfKind === 'paid' ? `<div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: #fde68a;">${isSfOnly ? 'Software Fee (One-Time):' : '1st-Time Software Fee:'}</span><span style="color: #fbbf24; font-weight: 700;">${escapeSiteHtml(plan.software_fee)}</span></div>` : ''}
+                            ${!isSfOnly ? `
+                                <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Monthly Fee:</span>${formatFeeColor(plan.monthly_fee, mKind, '#34d399')}</div>
+                                <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Yearly Fee:</span>${formatFeeColor(plan.yearly_fee, yKind, '#38bdf8')}</div>
+                                <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Lifetime Fee:</span>${formatFeeColor(plan.lifetime_fee, lKind, '#c084fc')}</div>
+                            ` : `<div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Monthly Fee:</span><span style="color: #6ee7b7; font-weight: 600;">No Monthly Fee</span></div>`}
+                            ${firstTotalRow}
                             <div style="border-top: 1px dashed rgba(255,255,255,0.08); margin: 4px 0;"></div>
                             <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Limits:</span><span style="color: #fff; font-weight: 600; text-align: right;">${escapeSiteHtml(plan.limits || 'Standard')}</span></div>
                             <div style="display: flex; justify-content: space-between; gap: 10px;"><span style="color: var(--text-dim);">Offline Security Lease:</span><span style="color: #fff; font-weight: 600;">${escapeSiteHtml(plan.offline_lease || '30 Days')}</span></div>
@@ -1185,7 +1296,7 @@
     async function checkUserSoftwareAccess(softwareId, softwareTitle) {
         const user = global.firebaseAuth ? global.firebaseAuth.currentUser : null;
         if (!user) {
-            return { loggedIn: false, user: null, profile: null, hasAccess: false, approvedOrder: null, pendingOrder: null, rejectedOrder: null, licenseKey: '' };
+            return { loggedIn: false, user: null, profile: null, hasAccess: false, approvedOrder: null, approvedOrders: [], pendingOrder: null, pendingOrders: [], rejectedOrder: null, rejectedOrders: [], licenseKey: '' };
         }
         const [profile, orders] = await Promise.all([
             getCurrentCustomerProfile(user),
@@ -1199,9 +1310,12 @@
         };
 
         const matchingOrders = orders.filter(matchesApp);
-        const approvedOrder = matchingOrders.find(o => o.status === 'approved' && o.download_unlocked !== false) || null;
-        const pendingOrder = matchingOrders.find(o => o.status === 'pending') || null;
-        const rejectedOrder = matchingOrders.find(o => o.status === 'rejected') || null;
+        const approvedOrders = matchingOrders.filter(o => o.status === 'approved' && o.download_unlocked !== false);
+        const pendingOrders = matchingOrders.filter(o => o.status === 'pending');
+        const rejectedOrders = matchingOrders.filter(o => o.status === 'rejected');
+        const approvedOrder = approvedOrders[0] || null;
+        const pendingOrder = pendingOrders[0] || null;
+        const rejectedOrder = rejectedOrders[0] || null;
         const grantedIds = Array.isArray(profile && profile.granted_software_ids) ? profile.granted_software_ids : [];
         const hasDirectGrant = Boolean(softwareId && grantedIds.includes(softwareId));
 
@@ -1212,8 +1326,11 @@
             hasAccess: Boolean(approvedOrder || hasDirectGrant),
             hasDirectGrant,
             approvedOrder,
+            approvedOrders,
             pendingOrder,
+            pendingOrders,
             rejectedOrder,
+            rejectedOrders,
             licenseKey: (approvedOrder && approvedOrder.license_key) || ''
         };
     }
@@ -1656,24 +1773,35 @@
             ? options.map((opt, idx) => `
                 <button type="button" class="nexdv-billing-btn" onclick="window.NexdvSiteSections.openPricingCheckout(${safePlanIdx}, ${idx})" style="flex: 1; min-width: 120px; padding: 12px 14px; border-radius: 12px; cursor: pointer; text-align: center; background: ${idx === safeCycleIdx ? 'rgba(59,130,246,0.22)' : 'rgba(255,255,255,0.03)'}; border: 1px solid ${idx === safeCycleIdx ? 'var(--primary)' : 'rgba(255,255,255,0.1)'}; color: #fff; box-shadow: ${idx === safeCycleIdx ? '0 0 18px rgba(59,130,246,0.22)' : 'none'};">
                     <div style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 4px;">${escapeSiteHtml(opt.label)}</div>
-                    <div style="font-size: 1rem; font-weight: 700; color: ${opt.isFree ? '#34d399' : '#93c5fd'};">${escapeSiteHtml(opt.price)}</div>
+                    <div style="font-size: 1rem; font-weight: 700; color: ${opt.isFree ? '#34d399' : '#93c5fd'};">${escapeSiteHtml(opt.totalPrice || opt.price)}</div>
+                    ${opt.hasSoftwareFee && !opt.softwareFeeOnly ? `<div style="font-size: 0.7rem; color: #fde68a; margin-top: 3px;">${escapeSiteHtml(opt.price)} + ${escapeSiteHtml(opt.softwareFee)} setup</div>` : ''}
                 </button>
             `).join('')
             : '<div style="color: var(--text-dim); font-size: 0.9rem;">Contact support for custom pricing.</div>';
 
-        const isTrialFreeDownload = chosen.isFree && isValidDownloadUrl(ctx.downloadLink);
+        const totalDueStr = chosen.totalPrice || chosen.price;
+        const pkgDownloadUrl = resolvePackageDownloadUrl(plan, ctx.downloadLink);
+        const isTrialFreeDownload = chosen.isFree && isValidDownloadUrl(pkgDownloadUrl);
         const bonusUrl = ctx.bonusApp && isValidDownloadUrl(ctx.bonusApp.download_link) ? ctx.bonusApp.download_link : '';
-        const whatsappMsg = `Hello NexDV! I would like to purchase *${ctx.title}*.\nPackage: *${plan.name}* (${plan.badge || ''})\nBilling: *${chosen.label}* — *${chosen.price}*`;
+        const whatsappMsg = `Hello NexDV! I would like to purchase *${ctx.title}*.\nPackage: *${plan.name}* (${plan.badge || ''})\nBilling: *${chosen.label}*${chosen.hasSoftwareFee && !chosen.softwareFeeOnly ? `\nPlan Fee: *${chosen.price}*\n1st-Time Software Fee: *${chosen.softwareFee}*` : ''}\nTotal Due: *${totalDueStr}*`;
         const whatsappHref = `https://wa.me/94787354843?text=${encodeURIComponent(whatsappMsg)}`;
 
         const instructionsText = ctx.paymentInstructions
             ? escapeSiteHtml(ctx.paymentInstructions).replace(/\n/g, '<br>')
             : 'Complete your payment using the instructions above or pay via WhatsApp, then submit all required payment details below to verify your license.';
 
-        let accessState = { loggedIn: false, user: null, profile: null, hasAccess: false, pendingOrder: null, rejectedOrder: null, licenseKey: '' };
+        let accessState = { loggedIn: false, user: null, profile: null, hasAccess: false, hasDirectGrant: false, approvedOrders: [], pendingOrders: [], rejectedOrders: [], licenseKey: '' };
         if (!isTrialFreeDownload) {
             accessState = await checkUserSoftwareAccess(ctx.softwareId, ctx.title);
         }
+
+        const planApprovedOrder = (accessState.approvedOrders || []).find(o => orderMatchesPlan(o, plan)) || null;
+        const planPendingOrder = (accessState.pendingOrders || []).find(o => orderMatchesPlan(o, plan)) || null;
+        const planRejectedOrder = (accessState.rejectedOrders || []).find(o => orderMatchesPlan(o, plan)) || null;
+        const unlockedPkgUrl = (planApprovedOrder && isValidDownloadUrl(planApprovedOrder.package_download_url) ? planApprovedOrder.package_download_url : '')
+            || pkgDownloadUrl;
+        const planHasAccess = Boolean(planApprovedOrder || accessState.hasDirectGrant);
+        const planLicenseKey = (planApprovedOrder && planApprovedOrder.license_key) || accessState.licenseKey || '';
 
         const todayIso = new Date().toISOString().split('T')[0];
         const preName = (accessState.profile && (accessState.profile.display_name || accessState.profile.business_name))
@@ -1685,39 +1813,58 @@
         if (isTrialFreeDownload) {
             paymentOrAccessHtml = `
                 <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 12px; padding: 16px; margin-bottom: 18px; text-align: center;">
-                    <p style="margin: 0 0 12px; color: #a7f3d0; font-size: 0.92rem;">Free evaluation trial is available for immediate download.</p>
-                    <a href="${escapeSiteHtml(ctx.downloadLink)}" target="_blank" rel="noopener" ${bonusUrl ? `data-bonus-url="${escapeSiteHtml(bonusUrl)}" onclick="window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl)"` : ''} class="btn-primary" style="display: inline-flex; align-items: center; gap: 8px; padding: 12px 26px;">
-                        <i data-lucide="download" style="width: 16px;"></i> Download Free Trial
+                    <p style="margin: 0 0 12px; color: #a7f3d0; font-size: 0.92rem;">Free evaluation trial (<strong>${escapeSiteHtml(plan.name || 'Trial')}</strong>) is available for immediate download.</p>
+                    <a href="${escapeSiteHtml(pkgDownloadUrl)}" target="_blank" rel="noopener" ${bonusUrl ? `data-bonus-url="${escapeSiteHtml(bonusUrl)}" onclick="window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl)"` : ''} class="btn-primary" style="display: inline-flex; align-items: center; gap: 8px; padding: 12px 26px;">
+                        <i data-lucide="download" style="width: 16px;"></i> Download ${escapeSiteHtml(plan.name || 'Free Trial')}
                     </a>
                 </div>
             `;
-        } else if (accessState.hasAccess && isValidDownloadUrl(ctx.downloadLink)) {
+        } else if (planHasAccess && isValidDownloadUrl(unlockedPkgUrl)) {
             paymentOrAccessHtml = `
                 <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 14px; padding: 18px; text-align: center;">
                     <div style="display: inline-flex; align-items: center; gap: 8px; color: #6ee7b7; font-weight: 700; font-size: 0.96rem; margin-bottom: 8px;">
-                        <i data-lucide="shield-check" style="width: 18px;"></i> License Verified — Download Unlocked
+                        <i data-lucide="shield-check" style="width: 18px;"></i> ${escapeSiteHtml(plan.name || 'Package')} Verified — Download Unlocked
                     </div>
-                    <p style="margin: 0 0 14px; font-size: 0.85rem; color: #d1fae5;">Your account (${escapeSiteHtml(preEmail)}) has approved download access for <strong>${escapeSiteHtml(ctx.title)}</strong>.</p>
-                    ${accessState.licenseKey ? `<div style="margin: 0 auto 14px; padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px dashed rgba(52,211,153,0.45); color: #fff; font-family: monospace; font-size: 0.88rem;">License Key: <strong>${escapeSiteHtml(accessState.licenseKey)}</strong></div>` : ''}
+                    <p style="margin: 0 0 14px; font-size: 0.85rem; color: #d1fae5;">Your account (${escapeSiteHtml(preEmail)}) has approved download access specifically for <strong>${escapeSiteHtml(plan.name || ctx.title)}</strong>.</p>
+                    ${planLicenseKey ? `<div style="margin: 0 auto 14px; padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px dashed rgba(52,211,153,0.45); color: #fff; font-family: monospace; font-size: 0.88rem;">License Key: <strong>${escapeSiteHtml(planLicenseKey)}</strong></div>` : ''}
                     <div class="nexdv-checkout-actions" style="justify-content: center;">
-                        <a href="${escapeSiteHtml(ctx.downloadLink)}" target="_blank" rel="noopener" ${bonusUrl ? `data-bonus-url="${escapeSiteHtml(bonusUrl)}" onclick="window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl)"` : ''} class="btn-primary" style="flex: 1; justify-content: center; padding: 12px 20px;">
-                            <i data-lucide="download" style="width: 16px;"></i> Download ${escapeSiteHtml(ctx.title)}
+                        <a href="${escapeSiteHtml(unlockedPkgUrl)}" target="_blank" rel="noopener" ${bonusUrl ? `data-bonus-url="${escapeSiteHtml(bonusUrl)}" onclick="window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl)"` : ''} class="btn-primary" style="flex: 1; justify-content: center; padding: 12px 20px;">
+                            <i data-lucide="download" style="width: 16px;"></i> Download ${escapeSiteHtml(plan.name || ctx.title)}
                         </a>
                         <a href="account.html" class="btn-outline" style="justify-content: center; padding: 12px 18px;">My Account &amp; Orders</a>
                     </div>
                 </div>
             `;
         } else {
+            const feeBreakdownHtml = chosen.hasSoftwareFee ? `
+                <div style="background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.83rem; display: flex; flex-direction: column; gap: 5px;">
+                    ${chosen.softwareFeeOnly ? `
+                        <div style="display: flex; justify-content: space-between;"><span style="color: #cbd5e1;">One-Time Software Fee (No Monthly Fee):</span><strong style="color: #34d399;">${escapeSiteHtml(chosen.softwareFee)}</strong></div>
+                    ` : `
+                        <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-dim);">${escapeSiteHtml(chosen.label)} Package Fee:</span><span style="color: #fff; font-weight: 600;">${escapeSiteHtml(chosen.price)}</span></div>
+                        <div style="display: flex; justify-content: space-between;"><span style="color: #fde68a;">+ First-Time Software Fee:</span><span style="color: #fbbf24; font-weight: 600;">${escapeSiteHtml(chosen.softwareFee)}</span></div>
+                        <div style="display: flex; justify-content: space-between; border-top: 1px dashed rgba(255,255,255,0.12); padding-top: 5px; margin-top: 2px;"><span style="color: #93c5fd; font-weight: 700;">Total First Payment Due:</span><strong style="color: #34d399;">${escapeSiteHtml(totalDueStr)}</strong></div>
+                    `}
+                </div>
+            ` : '';
+
+            const otherApprovedNotice = (!planHasAccess && accessState.approvedOrders && accessState.approvedOrders.length > 0) ? `
+                <div style="background: rgba(59,130,246,0.1); border: 1px solid rgba(96,165,250,0.35); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.8rem; color: #dbeafe;">
+                    Your account currently unlocks <strong>${escapeSiteHtml(accessState.approvedOrders.map(o => o.package_name).join(', '))}</strong>. Complete payment below to unlock <strong>${escapeSiteHtml(plan.name || 'this package')}</strong>.
+                </div>
+            ` : '';
+
             const amountInstructionBox = `
                 <div style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 12px; padding: 16px; margin-bottom: 16px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
-                        <span style="font-size: 0.85rem; color: var(--text-dim);">Amount Due (${escapeSiteHtml(chosen.label)})</span>
-                        <span style="font-size: 1.35rem; font-weight: 800; color: #34d399;">${escapeSiteHtml(chosen.price)}</span>
+                        <span style="font-size: 0.85rem; color: var(--text-dim);">Total Due Now (${escapeSiteHtml(chosen.label)})</span>
+                        <span style="font-size: 1.35rem; font-weight: 800; color: #34d399;">${escapeSiteHtml(totalDueStr)}</span>
                     </div>
+                    ${feeBreakdownHtml}
                     <div style="font-size: 0.84rem; color: #cbd5e1; line-height: 1.5;">${instructionsText}</div>
                     ${plan.payment_link ? `
                         <a href="${escapeSiteHtml(plan.payment_link)}" target="_blank" rel="noopener" class="btn-primary" style="margin-top: 14px; width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 12px;">
-                            <i data-lucide="credit-card" style="width: 16px;"></i> Pay Online (${escapeSiteHtml(chosen.price)})
+                            <i data-lucide="credit-card" style="width: 16px;"></i> Pay Online (${escapeSiteHtml(totalDueStr)})
                         </a>
                     ` : ''}
                 </div>
@@ -1725,8 +1872,8 @@
 
             if (!accessState.loggedIn) {
                 paymentOrAccessHtml = amountInstructionBox + renderCheckoutAuthGateHtml();
-            } else if (accessState.pendingOrder) {
-                const po = accessState.pendingOrder;
+            } else if (planPendingOrder) {
+                const po = planPendingOrder;
                 const poDate = po.created_at ? new Date(po.created_at).toLocaleString() : 'Recently';
                 paymentOrAccessHtml = `
                     <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(251, 191, 36, 0.42); border-radius: 16px; padding: 20px;">
@@ -1757,7 +1904,7 @@
                     </div>
                 `;
             } else {
-                const rej = accessState.rejectedOrder;
+                const rej = planRejectedOrder || accessState.rejectedOrder;
                 const rejReasonText = (rej && (rej.rejection_reason || rej.admin_note)) || '';
                 const rejImgs = (rej && Array.isArray(rej.rejection_images)) ? rej.rejection_images : [];
                 const rejImgsHtml = rejImgs.length > 0
@@ -1771,6 +1918,7 @@
                 ` : '';
                 paymentOrAccessHtml = `
                     ${amountInstructionBox}
+                    ${otherApprovedNotice}
                     ${rejectedNotice}
                     <form id="nexdv-order-form" style="display: flex; flex-direction: column; gap: 11px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -1817,7 +1965,7 @@
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px;">
                             <div>
                                 <label class="nexdv-chk-label">Amount Paid *</label>
-                                <input type="text" id="nexdv-order-amount" required value="${escapeSiteHtml(chosen.price)}" placeholder="e.g. Rs. 2,500" class="nexdv-chk-input">
+                                <input type="text" id="nexdv-order-amount" required value="${escapeSiteHtml(totalDueStr)}" placeholder="e.g. Rs. 2,500" class="nexdv-chk-input">
                             </div>
                             <div>
                                 <label class="nexdv-chk-label">Payment Date *</label>
@@ -1966,6 +2114,11 @@
                         package_badge: plan.badge || 'PLAN',
                         package_name: plan.name || '',
                         billing_label: chosen.label || '',
+                        plan_fee: chosen.price || '',
+                        software_fee: chosen.softwareFee || '',
+                        software_fee_only: Boolean(chosen.softwareFeeOnly),
+                        total_amount: totalDueStr || amountPaid,
+                        package_download_url: pkgDownloadUrl || '',
                         amount_paid: amountPaid,
                         payment_method: method,
                         bank_name: bankName,
@@ -2092,16 +2245,33 @@
 
             global.__nexdvLastDownloadRenderOpts = { btnContainer, opts: o };
             checkUserSoftwareAccess(o.softwareId || '', title).then((accessState) => {
-                if (accessState.hasAccess && hasValidPc) {
+                const approvedList = Array.isArray(accessState.approvedOrders) ? accessState.approvedOrders : [];
+                const unlockedItems = approvedList.map(ord => ({
+                    order: ord,
+                    label: ord.package_name ? `Download ${ord.package_name}` : buttonLabel,
+                    url: resolveOrderDownloadUrl(ord, plans, pcUrl),
+                    key: ord.license_key || ''
+                })).filter(it => isValidDownloadUrl(it.url));
+
+                if (unlockedItems.length === 0 && accessState.hasDirectGrant && hasValidPc) {
+                    unlockedItems.push({ order: null, label: buttonLabel, url: pcUrl, key: accessState.licenseKey || '' });
+                }
+
+                if (unlockedItems.length > 0) {
                     updateHeroButtonsForAccess(accessState, o);
                     const bonusClickAttr = bonusUrl
                         ? ` data-bonus-url="${escapeSiteHtml(bonusUrl)}" onclick="window.NexdvSiteSections.triggerBonusAppDownload(this.dataset.bonusUrl)"`
                         : '';
-                    const keyBadge = accessState.licenseKey
-                        ? `<div style="margin: 0 auto 14px; max-width: 420px; padding: 8px 14px; border-radius: 10px; background: rgba(16,185,129,0.12); border: 1px dashed rgba(52,211,153,0.45); color: #a7f3d0; font-family: monospace; font-size: 0.88rem;">License Key: <strong>${escapeSiteHtml(accessState.licenseKey)}</strong></div>`
-                        : '';
+                    const downloadButtonsHtml = unlockedItems.map(item => `
+                        <div style="margin-bottom: 10px;">
+                            ${item.key ? `<div style="margin: 0 auto 8px; max-width: 420px; padding: 7px 14px; border-radius: 10px; background: rgba(16,185,129,0.12); border: 1px dashed rgba(52,211,153,0.45); color: #a7f3d0; font-family: monospace; font-size: 0.86rem;">${item.order && item.order.package_name ? escapeSiteHtml(item.order.package_name) + ' ' : ''}License Key: <strong>${escapeSiteHtml(item.key)}</strong></div>` : ''}
+                            <a href="${escapeSiteHtml(item.url)}" target="_blank" rel="noopener"${bonusClickAttr} class="btn-primary" style="padding: 15px 36px; font-size: 1.05rem;">
+                                <i data-lucide="download"></i> ${escapeSiteHtml(item.label)}
+                            </a>
+                        </div>
+                    `).join('');
                     const bonusNoteHtml = bonusUrl
-                        ? `<div style="margin-top: 14px; font-size: 0.88rem; color: var(--text-dim); display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;">
+                        ? `<div style="margin-top: 12px; font-size: 0.88rem; color: var(--text-dim); display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;">
                             <i data-lucide="smartphone" style="width: 15px; height: 15px; color: var(--primary);"></i>
                             <span>Includes free <strong>${escapeSiteHtml(bonusApp.title)}</strong> (downloads automatically) —</span>
                             <a href="${escapeSiteHtml(bonusUrl)}" target="_blank" rel="noopener" style="color: #93c5fd; text-decoration: underline;">Download mobile app separately</a>
@@ -2109,14 +2279,9 @@
                         : '';
                     btnContainer.innerHTML = `
                         <div style="margin-bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(16,185,129,0.16); border: 1px solid rgba(52,211,153,0.45); color: #6ee7b7; font-size: 0.82rem; font-weight: 700;">
-                            <i data-lucide="shield-check" style="width: 15px; height: 15px;"></i> License Approved — Download Unlocked
+                            <i data-lucide="shield-check" style="width: 15px; 15px;"></i> Approved Package Unlocked (${escapeSiteHtml(unlockedItems.map(i => (i.order && i.order.package_name) || 'Full Access').join(', '))})
                         </div>
-                        ${keyBadge}
-                        <div>
-                            <a href="${escapeSiteHtml(pcUrl)}" target="_blank" rel="noopener"${bonusClickAttr} class="btn-primary" style="padding: 16px 40px; font-size: 1.1rem;">
-                                <i data-lucide="download"></i> ${escapeSiteHtml(buttonLabel)}
-                            </a>
-                        </div>
+                        ${downloadButtonsHtml}
                         ${bonusNoteHtml}
                     `;
                     if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -2325,6 +2490,9 @@
         checkIsAdminAccount,
         fetchUserOrders,
         checkUserSoftwareAccess,
+        orderMatchesPlan,
+        resolvePackageDownloadUrl,
+        resolveOrderDownloadUrl,
         sendOrderEmailNotification,
         sendCustomerOrderStatusEmail,
         getEmailAvatarUrl,
