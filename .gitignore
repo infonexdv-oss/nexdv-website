@@ -1,0 +1,8 @@
+# Dependencies
+node_modules/
+
+# Local / Backup folders
+Old Blogger Themes/
+Publish Details/
+Used/
+*.log
